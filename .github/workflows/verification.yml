@@ -1,0 +1,23 @@
+name: Vérification du dépôt
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  documents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Vérifier les documents obligatoires
+        shell: pwsh
+        run: |
+          foreach ($file in 'AGENTS.md', 'CAHIER_DES_CHARGES.md', 'README.md') {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or
+                (Get-Item -LiteralPath $file).Length -eq 0) {
+              throw "Document obligatoire absent ou vide : $file"
+            }
+          }
