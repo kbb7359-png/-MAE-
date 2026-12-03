@@ -38,6 +38,7 @@ class InstrumentCapture:
     closed_segments: tuple[tuple[str, str], ...]
     incidents: tuple[Incident, ...]
     release_confirmed: bool | None
+    stop_report: StopReport | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +65,7 @@ class _Capture:
     stop_seen: StopReport | None = None
     owned: bool = False
     active: bool = False
-    broken: bool = False
+    closed_capabilities: set[str] = field(default_factory=set)
     release_confirmed: bool | None = None
 
     def _continuity_error(
@@ -94,22 +95,43 @@ class _Capture:
                 return "counter_reset_or_wrap"
         return None
 
+    def close_capabilities(self) -> None:
+        self.closed_capabilities.update(self.capabilities)
+
+    def note(self, incident: Incident) -> None:
+        self.incidents.append(incident)
+        affected = incident.capability_ids
+        if affected and all(identifier in self.capabilities for identifier in affected):
+            self.closed_capabilities.update(affected)
+        else:
+            self.close_capabilities()
+
     def keep(self, readings: tuple[Reading, ...]) -> None:
         for reading in readings:
             key = (reading.capability_id, reading.segment_id)
             reference = (*key, reading.sequence)
             if reference in self.seen:
-                self.incidents.append(Incident("acquisition", "duplicate_reading"))
+                self.note(
+                    Incident(
+                        "acquisition", "duplicate_reading", (reading.capability_id,)
+                    )
+                )
                 continue
             self.seen.add(reference)
-            failure = self._continuity_error(reading, self.segments.get(key))
-            if self.broken or failure is not None:
+            if reading.capability_id in self.closed_capabilities:
                 self.incidents.append(
-                    Incident("acquisition", failure or "reading_after_segment_closed")
+                    Incident(
+                        "acquisition",
+                        "reading_after_segment_closed",
+                        (reading.capability_id,),
+                    )
                 )
-                # Garder le brut diagnostique à part des séries continues.
                 self.excluded_readings.append(reading)
-                self.broken = True
+                continue
+            failure = self._continuity_error(reading, self.segments.get(key))
+            if failure is not None:
+                self.note(Incident("acquisition", failure, (reading.capability_id,)))
+                self.excluded_readings.append(reading)
                 continue
             self.segment_by_capability[reading.capability_id] = reading.segment_id
             self.segments[key] = reading
@@ -129,7 +151,7 @@ class _Capture:
         self.history = report.incidents
         self.release_confirmed = report.release_confirmed
         self.active = False
-        self.broken = True
+        self.close_capabilities()
 
     def snapshot(self) -> InstrumentCapture:
         return InstrumentCapture(
@@ -138,9 +160,10 @@ class _Capture:
             self.session,
             tuple(self.readings),
             tuple(self.excluded_readings),
-            tuple(self.segments) if self.broken else (),
+            tuple(key for key in self.segments if key[0] in self.closed_capabilities),
             tuple(self.incidents),
             self.release_confirmed,
+            self.stop_seen,
         )
 
 
@@ -211,7 +234,7 @@ class Acquisition:
                     capture.incidents.extend(
                         capture.history or (Incident("start", error.code),)
                     )
-                    capture.broken = True
+                    capture.close_capabilities()
                     if instrument.state == InstrumentState.CLEANUP_PENDING:
                         capture.release_confirmed = False
                     else:
@@ -244,15 +267,14 @@ class Acquisition:
                         return self._interrupt(
                             capture if error.close_report is not None else None
                         )
-                    capture.broken = True
+                    capture.close_capabilities()
                     if error.close_report is None:
                         self._close_target(capture)
                 else:
                     capture.keep(batch.readings)
-                    capture.incidents.extend(batch.incidents)
-                    if batch.incidents or capture.broken:
-                        # Les incidents D03-A ne ciblent pas un flux individuel.
-                        capture.broken = True
+                    for incident in batch.incidents:
+                        capture.note(incident)
+                    if not capture.capabilities.keys() - capture.closed_capabilities:
                         self._close_target(capture)
         except KeyboardInterrupt:
             return self._interrupt()

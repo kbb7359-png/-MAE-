@@ -124,8 +124,14 @@ class InstrumentCapability:
 
 @dataclass(frozen=True, slots=True)
 class Incident:
+    """Un périmètre vide indique que l'incident ne peut pas être circonscrit."""
+
     operation: str
     code: str
+    capability_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "capability_ids", tuple(self.capability_ids))
 
 
 @dataclass(frozen=True, slots=True)

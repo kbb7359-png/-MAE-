@@ -263,10 +263,20 @@ class Instrument(ABC):
                     isinstance(reading.value, str)
                     and inventory[reading.capability_id].kind != DatumKind.EVENT
                 ):
-                    incidents.append(Incident(operation, "unexpected_native_type"))
+                    incidents.append(
+                        Incident(
+                            operation,
+                            "unexpected_native_type",
+                            (reading.capability_id,),
+                        )
+                    )
                 elif reading.sequence <= self._sequences.get(key, -1):
                     incidents.append(
-                        Incident(operation, "duplicate_or_out_of_order_reading")
+                        Incident(
+                            operation,
+                            "duplicate_or_out_of_order_reading",
+                            (reading.capability_id,),
+                        )
                     )
                 else:
                     self._sequences[key] = reading.sequence
