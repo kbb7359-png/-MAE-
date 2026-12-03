@@ -22,6 +22,13 @@ Prérequis : D01 et autorisation de coder. Références ARCHITECTURE, INSTRUMENT
 
 ## D03 — Instrumentation et acquisition
 
+D03-A propose le contrat Python commun dans `mae.instruments.contracts`, le cycle de vie dans `mae.instruments.base` et le registre dans `mae.instruments.registry`. Les adaptateurs de cette étape existent uniquement dans les tests et déclarent une origine synthétique. Le registre compare les grandeurs, périmètres et preuves de sondage. Son choix est explicite et ne réserve pas de ressource. Une permission non vérifiée écarte la capacité. Une lecture de sondage réussie ne garantit pas les droits de configuration ou de collecte.
+
+Les délais sont transmis aux adaptateurs comme échéances monotones en ns. Ils s'appliquent après entrée dans l'appel sérialisé. Un dépassement détecté est signalé, sans promesse de préemption. Le nettoyage dispose d'une nouvelle échéance et peut devoir reprendre via `close()`. Les bilans mis en cache désignent les mêmes observations. Un nouvel appel idempotent ne produit aucune lecture.
+
+D03-B reste en attente de revue et d'autorisation. Les adaptateurs physiques, la collecte effective et la couverture globale F06 restent ouverts.
+
+
 Prérequis D02. Références INSTRUMENTS, METROLOGIE, ARCHITECTURE, SECURITE. Périmètre instruments, acquisition, models, tests. Registre, probe/capabilities/configure/start/sample/stop/close, sélection portable puis native selon preuve ; timestamps monotones, identité processus, données brutes, pertes, nettoyage. Tests cycle de vie, erreurs, interruption, reset, débordement, permissions, surcoût pilote ; aucun capteur simulé présenté réel. Critère : acquisition accessible réelle et erreurs explicites, couverture et limites consignées. F06 globale non démontrée reste indisponible.
 
 ## D04 — Expériences et protocoles
