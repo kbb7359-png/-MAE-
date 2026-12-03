@@ -1,6 +1,6 @@
 # Métrologie et calculs
 
-**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée. Le noyau D05 est soumis à revue. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source interne : dossier autonome de reprise du 3 décembre 2026, annexe C (audit), sections indiquées ci-dessous. Les références historiques ne constituent pas une preuve de consultation actuelle.
 
@@ -62,6 +62,25 @@ Distinguer résolution, répétabilité, reproductibilité, variabilité, biais,
 11. Synchronisation et attribution (I, A §8, H/A01)
 
 Horloge monotone commune time.monotonic_ns() pour durées ; UTC pour dates. Encadrer lecture par t0 et t1 ; milieu (t0+t1)/2 approximatif, demi-largeur (t1−t0)/2 caractérise l’encadrement logiciel, pas nécessairement l’incertitude du capteur (cache, fenêtre antérieure). Conserver horodatages natifs, fréquence, résolution, couverture et lacunes. Horloges distinctes : documenter correspondance et limites, ne pas supposer synchronisation parfaite. Multiplexage perf : C_estimé=C_observé×t_activé/t_exécuté ; conserver les trois données brutes et r=t_exécuté/t_activé si t_activé>0 ; pas de calcul si t_exécuté=0 ; résultat estimé. Pour phases simultanées : isoler les mesures, utiliser un compteur de périmètre approprié, attribuer via modèle estimatif justifié, ou conserver seulement le total. Ne jamais attribuer intégralement le même total à chaque phase puis additionner. Les formulations originales SYN-01 à SYN-08 ne sont pas intégralement récupérables.
+
+## Implémentation D05
+
+Le noyau `mae.metrics` utilise les `Reading`, capacités, incidents et enregistrements scellés existants. `series_from_run()` conserve la série cumulative et les diagnostics D03. Le bilan d'arrêt reste une référence à l'acquisition d'origine et ses lectures ne sont pas ajoutées une seconde fois. Une référence vers un résultat amont conserve sa valeur exacte et la provenance de ses observations. Les lectures exclues restent dans la trace avec leur provenance, sans contribuer à la valeur. Un zéro exige un calcul ou une observation admissible. Une valeur indisponible ou non applicable porte un motif explicite.
+
+L'arithmétique interne utilise `Fraction`, avec des entiers natifs exacts et la valeur binaire exacte des lectures flottantes. Les résultats intégraux restent des entiers. Une valeur fractionnaire est restituée en `Decimal` à 34 chiffres significatifs, avec arrondi au plus proche et égalités vers le pair. Le rationnel complet reste dans la trace. Les conversions d'unités utilisent des facteurs exacts, consignés dans les entrées de trace. Les horodatages conservés sont exprimés en ns dans leur domaine natif. Quand un calcul nécessite un instant représentatif d'une acquisition encadrée, il utilise le milieu entier inférieur de ses deux bornes. Ces bornes restent disponibles pour la future évaluation de l'incertitude.
+
+| Catégorie | Méthodes et limites de D05 |
+|---|---|
+| F01 | Volumes selon leur définition native, maximum des points présents, trapèzes en B·s et moyenne sur la seule durée couverte. La durée d'occupation exige des bornes établies. Les allocations se calculent sur des événements identifiés. Le maximum échantillonné qualifie les points observés. |
+| F02 | Deltas de compteurs compatibles dans un même domaine et segment, puis débit en B/s avec durée positive. Les volumes logiques issus d'EXP-02/05/07 gardent leur provenance logicielle. La qualification physique exige une preuve propre à l'interface et à la direction. Les interfaces et directions restent distinctes. |
+| F03 | Temps écoulé des marqueurs ou d'un compteur adapté, CPU natif ou somme utilisateur et système, événements matériels observés et opérations algorithmiques définies. L'IPC exige des fenêtres et périmètres compatibles et des cycles positifs. Une comparaison exige une preuve d'équivalence de même règle et version. |
+| F04 | Vecteurs distincts pour l'aller et le retour, durées et tailles observées. Les coûts supplémentaires exigent une attribution explicite à une phase. Les fenêtres sont vérifiées dans le domaine de cette phase. Le contrôle tabulaire D04-B reste distinct de l'issue de l'exécution et les coûts partiels sont conservés. Une même preuve de coût ne peut être attribuée aux deux phases. |
+| F05 | Inventaire D04-B des candidats, tentatives et retests. Les durées de recherche sont la somme des durées des runs distincts et ne couvrent pas les intervalles entre runs. Le calcul du seuil exige un coût additif, des retests indépendants équivalents, des références explicites de comparabilité et de stabilité et une économie positive. Le plafond de compensation et le seuil strict sont calculés par division entière du rationnel avant restitution. Ces seuils sont mathématiques. |
+| F06 | Delta de compteur en J ou trapèzes de puissance en W·s, puis puissance moyenne sur la durée effectivement couverte. Le module et une borne d'incrément inférieure au module exigent une référence de continuité. Les estimations conservent leur modèle déclaré et leurs hypothèses. Le calcul global réel reste indisponible. Une preuve globale synthétique isolée peut tester la méthode. Aucun total n'est obtenu en additionnant des domaines potentiellement recouvrants. |
+
+Les intégrations F01 et F06 exigent une limite de lacune explicite, donnée avec la configuration du calcul. Les paires appartenant à des segments distincts, présentant une rupture de séquence ou dépassant cette limite sont exclues. Une fenêtre demandée sert à qualifier la couverture et reste sans extrapolation. Après un incident, seuls les segments déjà déclarés admissibles par l'acquisition peuvent fournir une intégrale partielle. Pour un compteur, D05 écarte les séries avec incident ou lecture exclue. Les fenêtres recouvrantes, les resets ambigus et une preuve de continuité manquante bloquent les méthodes concernées.
+
+Les limites de couverture, les hypothèses numériques et les motifs d'indisponibilité sont consignés dans les résultats. Les seuils de décision scientifique, l'évaluation de l'incertitude de discrétisation et du surcoût instrumental relèvent de la caractérisation et de la validation ultérieures. Aucun résultat de cette implémentation ne valide physiquement une fonction.
 
 ## Conditions de validation
 

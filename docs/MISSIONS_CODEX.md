@@ -72,6 +72,10 @@ Les paramètres des pilotes sont établis pour la conception. Les vérifications
 
 Prérequis D04. Références METROLOGIE, INSTRUMENTS, cahier. Périmètre metrics/f01_storage.py à f06_energy.py, models, tests. Calculs purs sans accès matériel ; unités, provenance, statuts, périmètres, données brutes. Tester valeurs synthétiques, zéro, données absentes, seuil compensation/gain strict, recouvrements, intégration puissance, resets et couverture. Critère : six catégories modélisées et calculs traçables ; aucune agrégation incompatible, aucune énergie partielle qualifiée globale.
 
+D05 est soumise à revue indépendante. `mae.metrics` fournit les contrats `MetricResult` et `CalculationTrace` et les calculs des six catégories. `series_from_run()` adapte les instantanés D03 et les modules F01 à F05 consomment les preuves, phases et verdicts D04 lorsqu'ils sont disponibles. Les couches instrumentale et expérimentale conservent leurs interfaces. Les méthodes numériques, leurs périmètres et les cas d'indisponibilité sont consignés dans [METROLOGIE.md](METROLOGIE.md#implémentation-d05).
+
+Les résultats de tests établissent le comportement logiciel. L'avancement officiel reste à 75 %. F06 globale réelle demeure indisponible, le surcoût instrumental reste non caractérisé et aucune validation physique ou scientifique officielle n'est acquise. L'évaluation métrologique et l'export relèvent des missions suivantes.
+
 ## D06 — Métrologie et validation
 
 Prérequis D05. Références METROLOGIE, VALIDATION, PROTOCOLES. Périmètre validation, metrics, tests. Formaliser incertitudes type A/B, covariance, couverture, règles de décision, équivalence et niveaux de preuve. Exécuter cas U01–U08 et VAL-01–VAL-12 selon applicabilité et dépendances ; reporter les cas export à D07. Critère : calculs vérifiés, indéterminé distinct de succès, seuils physiques proposés puis figés avant essais officiels ; aucune validation physique anticipée.
