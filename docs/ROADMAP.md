@@ -21,7 +21,7 @@ Chaque étape nécessite validation avant la suivante. D00 documentaire confiée
 15. Validation des sept protocoles et six fonctions.
 16. Finalisation et publication V1 après autorisation.
 
-État du brouillon : étapes 1–7 validées, audit de l’étape 8 soumis à validation. Documents préparatoires distincts de l'intégration. Aucun test physique établi.
+État : étapes 1–8 validées par le responsable ; les seize documents sont intégrés sur la branche dédiée, étape 9 en attente de validation. La PR #2 reste ouverte ; revue et fusion distinctes. Aucun test physique établi.
 
 ## Missions indicatives après D00
 D01 fondations ; D02 adaptation ; D03 instrumentation ; D04 expériences ; D05 noyau scientifique ; D06 métrologie/validation ; D07 export ; D08 intégration ; D09 Alpha ; D10 Bêta ; D11 V1. Découpage à optimiser après audit, pas nécessairement douze PR. Chaque mission précise ID, objectif, contexte, prérequis, documents, exigences, périmètre, fichiers, contraintes, tests, critères, interdictions, livrables, GitHub et rapport. Éviter recherches et réécritures redondantes, prompts répétitifs et tâches trop petites ou incontrôlables.
