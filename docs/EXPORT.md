@@ -1,10 +1,10 @@
 # Export scientifique
 
-**Statut :** brouillon documentaire, non implémenté. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source : dossier de reprise du 3 décembre 2026, annexe A (sections reprises ci-dessous) et annexe C (audit).
 
-## 22. Format d'export scientifique
+## Format d'export scientifique
 
 MAE doit produire un seul fichier JSON autonome.
 
@@ -52,7 +52,7 @@ Le fichier doit contenir notamment :
 
 ---
 
-## 23. Structure d'un résultat scientifique
+## Structure d'un résultat scientifique
 
 Champs conceptuels retenus :
 
@@ -90,7 +90,7 @@ Les références entre identifiants doivent être vérifiables.
 
 ---
 
-## 24. Unités et précision numérique
+## Unités et précision numérique
 
 Unités normalisées envisagées :
 
@@ -115,7 +115,7 @@ Ne pas autoriser les valeurs numériques JSON non conformes, telles que NaN ou I
 
 ---
 
-## 25. Comparaison des solutions
+## Comparaison des solutions
 
 Pour une grandeur dont la diminution est recherchée :
 
@@ -138,7 +138,7 @@ Ne pas conclure à une amélioration scientifiquement établie lorsque les donn�
 
 ---
 
-## 26. Trois niveaux de validation de l'export
+## Trois niveaux de validation de l'export
 
 V01 : validation structurelle.
 
@@ -169,7 +169,7 @@ Il faut conserver les expériences ayant échoué.
 
 ---
 
-## 27. Règles d'export
+## Règles d'export
 
 EXPORT-01 : format versionné indépendamment du logiciel.
 
@@ -205,11 +205,12 @@ Distinguer statut de valeur et statut de validation ; not_applicable ne dispense
 
 Références normatives du format : [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259), [JSON Schema 2020-12](https://json-schema.org/draft/2020-12).
 
-
 ## Modèle d’incertitude proposé
 UncertaintyRecord : id, metric_id, method, contributions (source, type A/B, unité, valeur standard, hypothèses), covariances si pertinentes, combined_standard_uncertainty, expanded_uncertainty, coverage_factor, coverage_conditions, limitations, status. Les valeurs inconnues restent null avec justification. Contrat conceptuel à formaliser, non schéma validé. Voir METROLOGIE.md pour les formules.
-
 
 ## Complément — traçabilité des interruptions
 
 Proposition à formaliser dans le schéma : associer aux segments d'acquisition l'identité et la génération du compteur, bornes temporelles, unité native, plage, erreurs, lacunes, couverture et références brutes. Associer aux résultats les budgets d'incertitude et décisions de validation décrits dans METROLOGIE.md et VALIDATION.md. Une valeur partielle doit garder son périmètre réel ; une valeur globale indisponible reste null. Aucun changement de format définitif n'est imposé ici.
+
+## Contrats à formaliser
+Avant implémentation : types, cardinalités, références, grands entiers, statuts et règles de couverture ; avant validation officielle : critères de VALIDATION.md. Le schéma conceptuel ne constitue pas un schéma exécutable validé.

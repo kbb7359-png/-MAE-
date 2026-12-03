@@ -1,10 +1,14 @@
 # Recherches, sources et traçabilité
 
-**Statut :** projet documentaire à valider. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source interne : dossier autonome de reprise du 3 décembre 2026, annexe C (audit), sections indiquées ci-dessous. Les références historiques ne constituent pas une preuve de consultation actuelle.
 
-## État et méthode
+## État actuel et mode de lecture
+
+Les seize documents sont intégrés sur la branche dédiée. Les registres O01–O37 et C01–C14 ci-dessous sont historiques, non des instructions actives. Les corrections C01–C05 sont documentées dans DEPENDANCES, PROTOCOLES, METROLOGIE et DECISIONS ; C06–C14 sont des clarifications réparties dans les références opérationnelles. Les omissions historiques non récupérables restent signalées (O07, O20, O21, O26, O30) ; licences, versions et preuves physiques restent ouvertes. Les références A, B, H et P désignent des sources historiques, dont certaines ne sont pas présentes dans le dépôt ; leur disponibilité intégrale n’est pas garantie. Ne pas reconstituer les pièces manquantes ni considérer ce registre comme une preuve de clôture individuelle.
+
+## Archive — état et méthode
 
 Les sections numérotées ci-dessous restituent l’audit historique du dossier de reprise, et non un état actualisé des travaux. Les statuts du tableau concernent le prompt maître avant consolidation.
 
@@ -103,7 +107,6 @@ Les liens suivants identifient les passages à contrôler avant implémentation 
 - [JSON Schema 2020-12](https://json-schema.org/draft/2020-12) : spécification du schéma.
 
 Les versions exactes, passages et conditions d’application restent à confirmer pour les instruments effectivement intégrés.
-
 
 ## Recherche complémentaire du 03/12/2026
 

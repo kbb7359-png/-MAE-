@@ -4,9 +4,16 @@ Instrument expérimental neutre, indépendant de Neo-language, destiné à mesur
 
 ## Exigences
 
-F01 stockage d'une information ; F02 déplacement ; F03 transformation ; F04 conversion ; F05 recherche d'une meilleure solution ; F06 coût énergétique de l'ensemble.
+| Fonction | Coût étudié |
+|---|---|
+| F01 | Stockage de l'information |
+| F02 | Déplacement |
+| F03 | Transformation |
+| F04 | Conversion |
+| F05 | Recherche d'une meilleure solution |
+| F06 | Coût énergétique de l'ensemble |
 
-L'utilisateur définit une expérience ; MAE acquiert les données, calcule et valide les résultats, puis produit un fichier JSON autonome lisible par un humain et une IA externe. L'utilisateur transmet manuellement ce fichier ; les optimisations proposées doivent être vérifiées expérimentalement. Aucune IA intégrée ni modification automatique des programmes n'est exigée en V1.
+L'utilisateur définit une expérience ; MAE acquiert les données, calcule et valide les résultats, puis produit un fichier autonome (JSON retenu comme choix technique) lisible par un humain et une IA externe. L'utilisateur transmet manuellement ce fichier ; les optimisations proposées doivent être vérifiées expérimentalement. Aucune IA intégrée ni modification automatique des programmes n'est exigée en V1.
 
 ## État et utilisation
 

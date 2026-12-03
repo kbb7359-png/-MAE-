@@ -1,10 +1,10 @@
 # Dépendances et distribution
 
-**Statut :** brouillon documentaire, non implémenté. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source : dossier de reprise du 3 décembre 2026, annexe A (sections reprises ci-dessous) et annexe C (audit).
 
-## 12. Décisions technologiques retenues
+## Décisions technologiques retenues
 
 ChatGPT a reçu l'autorisation de prendre les décisions techniques suivantes.
 
@@ -50,7 +50,7 @@ Les deux dépendances directes d'exécution initialement envisagées sont psutil
 
 ---
 
-## 13. Gestion des dépendances
+## Gestion des dépendances
 
 Règles DEP-01 à DEP-09 (correction C01 : neuf règles étaient annoncées sous huit identifiants) :
 
@@ -86,5 +86,10 @@ Pour chaque version directe, transitive et optionnelle : consigner version, prov
 
 Références de vérification : [Python](https://docs.python.org/3.13/), [psutil](https://psutil.readthedocs.io/), [jsonschema](https://python-jsonschema.readthedocs.io/), [PyInstaller](https://pyinstaller.org/), [Ruff](https://docs.astral.sh/ruff/). Ces liens sont des points de contrôle, pas un audit de versions.
 
-
 Distribution gratuite prévue pour MAE ; vérifier les conditions des services tiers avant usage, sans promesse de gratuité permanente.
+
+## Classification opérationnelle
+- Exécution initiale : psutil, jsonschema (versions à vérifier).
+- Développement et contrôle : pytest, Ruff, pip-audit.
+- Distribution conditionnelle : PyInstaller.
+- Instruments spécialisés : optionnels, selon sondage et audit (INSTRUMENTS.md).

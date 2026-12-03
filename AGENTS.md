@@ -3,6 +3,9 @@
 ## Autorité et périmètre
 Lire intégralement CAHIER_DES_CHARGES.md, README.md et les documents pertinents avant intervention. Le cahier est prioritaire. Respecter les six coûts et l'export unique ; aucune modification du cahier ni extension de périmètre sans autorisation explicite. Le responsable valide les choix structurants et chaque phase ; expliquer en français clair les choix et manipulations. Privilégier les outils gratuits et open source ; aucune dépense, service payant ou matériel supplémentaire imposé sans accord.
 
+## Hiérarchie des références
+Le cahier fixe les exigences ; AGENTS fixe les règles de travail ; DECISIONS consigne les choix et leur statut ; ROADMAP fixe les jalons. METROLOGIE fait référence pour les calculs, INSTRUMENTS pour les capacités, VALIDATION pour les critères. RECHERCHES conserve les archives et sources : ses anciennes consignes ne sont pas des missions actives. En cas de conflit, signaler et demander arbitrage. Le cahier reste à valider formellement avant développement.
+
 ## Responsabilités et ordre
 ChatGPT consolide, audite et intègre les seize documents avant les missions de développement Codex. Codex exécute les missions autorisées ; GitHub est le référentiel ; le responsable autorise les fusions, publications et essais physiques. La délégation technique ne supprime pas ces autorisations.
 1. Cadrer les exigences et identifier l'environnement réel.

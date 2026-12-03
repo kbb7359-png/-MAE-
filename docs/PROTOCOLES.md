@@ -1,6 +1,6 @@
 # Protocoles expérimentaux MAE V1
 
-Statut : brouillon documentaire, aucun essai physique attesté. Référence normative : CAHIER_DES_CHARGES.md. Source : dossier de reprise, prompt maître §19–21 et audit §15. Les paramètres ci-dessous sont pilotes, non des seuils définitifs.
+Statut : référence documentaire intégrée, en revue, aucun essai physique attesté. Référence normative : CAHIER_DES_CHARGES.md. Source : dossier de reprise, prompt maître §19–21 et audit §15. Les paramètres ci-dessous sont pilotes, non des seuils définitifs.
 
 ## Tronc commun
 

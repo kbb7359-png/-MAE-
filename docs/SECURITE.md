@@ -1,10 +1,10 @@
 # Sécurité
 
-**Statut :** brouillon documentaire, non implémenté. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source : dossier de reprise du 3 décembre 2026, annexe A (sections reprises ci-dessous) et annexe C (audit).
 
-## 28. Sécurité
+## Sécurité
 
 MAE doit fonctionner localement par défaut.
 
@@ -23,7 +23,7 @@ Principes :
 
 MAE ne doit pas être présenté comme un environnement de sécurité isolé ou une sandbox.
 
-Mon ordinateur ne doit pas devenir un runner GitHub Actions public auto-hébergé.
+Le PC du responsable ne doit pas devenir un runner GitHub Actions public auto-hébergé.
 
 ---
 

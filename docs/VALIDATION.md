@@ -1,6 +1,6 @@
 # Validation scientifique et logicielle MAE V1
 
-Statut : brouillon documentaire. Source : cahier des charges initial ; prompt maître §20, 26, 29, 33, 35 ; audit §15–17. Aucun résultat expérimental ni test logiciel n'est revendiqué ici.
+Statut : référence documentaire intégrée, en revue. Source : cahier des charges initial ; prompt maître §20, 26, 29, 33, 35 ; audit §15–17. Aucun résultat expérimental ni test logiciel n'est revendiqué ici.
 
 ## Niveaux de preuve
 
@@ -49,7 +49,6 @@ Contrôler que le fichier autonome permet à un lecteur humain d'identifier obje
 ## Blocage F06 et passage de version
 
 Une mesure d'un domaine CPU/GPU ou une estimation ne constitue pas automatiquement une mesure globale. Une référence physique indépendante appropriée et la couverture de l'ensemble restent à démontrer. Sans preuve suffisante, conserver F06 non validée et ne pas déclarer MAE V1 conforme. Aucun achat ni affaiblissement du cahier des charges sans autorisation. Les pilotes ne valent pas validation officielle ; les passages Alpha, Bêta et V1 seront conditionnés aux critères de ROADMAP.md et aux autorisations prévues dans AGENTS.md.
-
 
 ## Complément — décisions et cas d'erreur
 

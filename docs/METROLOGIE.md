@@ -1,6 +1,6 @@
 # Métrologie et calculs
 
-**Statut :** projet documentaire à valider. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source interne : dossier autonome de reprise du 3 décembre 2026, annexe C (audit), sections indiquées ci-dessous. Les références historiques ne constituent pas une preuve de consultation actuelle.
 
@@ -8,7 +8,7 @@ Source interne : dossier autonome de reprise du 3 décembre 2026, annexe C (audi
 
 3. Exigences officielles à préserver
 
-B §1–9 prime sur les choix d’implémentation. MAE est un instrument expérimental indépendant de Neo-language, neutre envers les technologies, destiné à mesurer les coûts informatiques, documenter leurs calculs et comparer des solutions donnant des résultats équivalents. Le document initial constitue un nouveau départ remplaçant les orientations antérieures après validation. Le nom Mesure, Analyse et Évaluation est proposé/adopté pour le projet ; sa signification historique n’est pas confirmée. La version locale porte « Version initiale — à valider » : vérifier le statut officiel distant sans modifier le cahier.
+B §1–9 prime sur les choix d’implémentation. MAE est un instrument expérimental indépendant de Neo-language, neutre envers les technologies, destiné à mesurer les coûts informatiques, documenter leurs calculs et comparer des solutions donnant des résultats équivalents. Le document initial constitue un nouveau départ remplaçant les orientations antérieures après validation. Le nom Mesure, Analyse et Évaluation est proposé/adopté pour le projet ; sa signification historique n’est pas confirmée. Le cahier du dépôt porte « Version initiale — à valider » ; sa validation formelle reste nécessaire.
 
 Les six fonctions sont obligatoires ; une indisponibilité n’est pas une validation. Définir entrées, résultat attendu, équivalence, phases, ressources, conditions contrôlées, répétitions, variabilité, incertitudes et effet instrumental. Plusieurs exécutions identifiées sont autorisées. Les phases de conversion, transformation et recherche peuvent être distinguées par instrumentation ou autre méthode justifiée. Ne pas additionner des grandeurs incompatibles, ni compter deux fois une consommation, ni confondre gain et optimalité globale. Réutiliser les mécanismes de mesure existants lorsque pertinents. Le format, le langage et les technologies n’étaient pas imposés par le cahier ; les choix ultérieurs sont des décisions techniques. L’IA intégrée, la modification automatique et Neo-language sont hors exigences V1. L’utilisateur transmet manuellement le fichier à une IA externe ; ses propositions doivent être testées avant validation.
 
@@ -46,7 +46,16 @@ Hiérarchie historique proposée : sélectionner d’abord le périmètre exact,
 
 SCI-01 à SCI-12 conservées : unités normalisées, brut, périmètre, formules, incertitudes, absence de double comptage, équivalence, effet instrumental, pas de zéro fictif, pas de score arbitraire, définitions natives, couverture incomplète signalée. Unités B, s, ns, B·s, J, W, B/s, Hz, nombres entiers pour cycles/instructions/opérations/candidats. 1 Kio=1024 B ; 1 Mio=1048576 B ; 1 Gio=1073741824 B ; 1 Go=10^9 B ; 1 ms=10^-3 s ; 1 ns=10^-9 s ; 1 µJ=10^-6 J ; 1 mW=10^-3 W ; 1 Wh=3600 J ; 1 kWh=3600000 J. Pourcentages et rapports sans dimension ; incertitude absolue dans l’unité de sortie. Chaque conversion doit être traçable.
 
-Formules statistiques à formaliser (notions historiques ; expressions détaillées proposées dans l’audit, non citation textuelle retrouvée) : - Moyenne x̄=Σx_i/n, observations comparables. - Écart-type expérimental s=sqrt(Σ(x_i−x̄)^2/(n−1)), n≥2. - Incertitude type A de la moyenne u_A=s/sqrt(n) sous conditions appropriées, notamment indépendance. Ne supprime pas le biais. - Type B : spécifications, résolution, étalonnage, modèles documentés. Pour arrondi uniforme ±q/2, u_B=q/sqrt(12), uniquement sous cette hypothèse. - Contributions indépendantes déjà dans l’unité de sortie : u_c=sqrt(Σu_i²). Modèle général linéarisé y=f(x), c_i=∂f/∂x_i : u_c²=Σ_iΣ_j c_i c_j cov(x_i,x_j). Vérifier validité de l’approximation. - U=k u_c ; documenter k et conditions de couverture, k=2 n’est pas automatiquement une garantie exacte à 95 %. - Δ=A−B ; u²(Δ)=u²(A)+u²(B)−2cov(A,B). Ne pas conclure sur simple chevauchement d’intervalles. - Écart relatif signé (x−x_ref)/x_ref, référence non nulle ; distinguer absolu et relatif absolu. - Gain pour coût à réduire G=100(C_A−C_B)/C_A, C_A non nul ; comparer équivalence, périmètre, couverture et incertitudes. Différence absolue possible. - Surcoût O_T=100(T_B−T_A)/T_A, T_A>0 ; analogue pour C et énergie compatible.
+Formules statistiques à formaliser (notions historiques ; expressions détaillées proposées dans l’audit, non citation textuelle retrouvée) :
+- Moyenne x̄=Σx_i/n, observations comparables.
+- Écart-type expérimental s=sqrt(Σ(x_i−x̄)^2/(n−1)), n≥2.
+- Incertitude type A de la moyenne u_A=s/sqrt(n) sous conditions appropriées, notamment indépendance. Ne supprime pas le biais.
+- Type B : spécifications, résolution, étalonnage, modèles documentés. Pour arrondi uniforme ±q/2, u_B=q/sqrt(12), uniquement sous cette hypothèse.
+- Contributions indépendantes déjà dans l’unité de sortie : u_c=sqrt(Σu_i²). Modèle général linéarisé y=f(x), c_i=∂f/∂x_i : u_c²=Σ_iΣ_j c_i c_j cov(x_i,x_j). Vérifier validité de l’approximation.
+- U=k u_c ; documenter k et conditions de couverture, k=2 n’est pas automatiquement une garantie exacte à 95 %. - Δ=A−B ; u²(Δ)=u²(A)+u²(B)−2cov(A,B). Ne pas conclure sur simple chevauchement d’intervalles.
+- Écart relatif signé (x−x_ref)/x_ref, référence non nulle ; distinguer absolu et relatif absolu.
+- Gain pour coût à réduire G=100(C_A−C_B)/C_A, C_A non nul ; comparer équivalence, périmètre, couverture et incertitudes. Différence absolue possible.
+- Surcoût O_T=100(T_B−T_A)/T_A, T_A>0 ; analogue pour C et énergie compatible.
 
 Distinguer résolution, répétabilité, reproductibilité, variabilité, biais, incertitude, étalonnage et validation. L’écart-type des observations n’est pas l’incertitude totale. Registre recommandé : identifiant formule, variables, unités, domaine, cas invalides, provenance, hypothèses, incertitudes, statut et tests numériques. Référence GUM : https://doi.org/10.59161/JCGM100-2008E ; passages exacts à indexer.
 
@@ -56,14 +65,11 @@ Horloge monotone commune time.monotonic_ns() pour durées ; UTC pour dates. Enca
 
 ## Conditions de validation
 
-17. Validation, tests et preuves (I, A §20,26,29,33,35)
-
-Distinguer validation logicielle, instrumentale, expérimentale et conformité de version. Tests unitaires, intégration, multiplateformes, mathématiques, données synthétiques, faux instruments, robustesse, régression, export, erreurs/indisponibilités, compatibilité, métrologie et physique. GitHub Actions pour logiciel ; cloud ne valide pas matériel utilisateur. Matrice : F01→f01_storage→EXP-01 ; F02→f02_transfer→EXP-02 ; F03→f03_transformation→EXP-03 ; F04→f04_conversion→EXP-04 ; F05→f05_optimization→EXP-05 ; F06→f06_energy→EXP-06 ; export/équivalence/reproductibilité→EXP-07. Ajouter tests, preuves, conditions et statut pour chaque exigence. Toutes validations physiques non réalisées. Références synthétiques vérifient calculs, pas précision capteur. Seuils : définir mesurandes et références, pilotes, caractériser incertitudes, justifier seuils, figer avant essais officiels, exécuter et rapporter échecs. Ne pas modifier les critères pour déclarer succès. Comparaison équivalente et interprétable obligatoire.
+Les critères, niveaux de preuve et matrices de traçabilité sont centralisés dans [VALIDATION.md](VALIDATION.md). Les seuils doivent être fixés avant les essais officiels.
 
 ## Références et limites
 
 GUM : https://doi.org/10.59161/JCGM100-2008E. Les formules proposées doivent faire l’objet de tests numériques et les instruments de caractérisations physiques. Les seuils restent à fixer avant les essais officiels.
-
 
 ## Complément vérifié — registre des incertitudes
 

@@ -1,6 +1,6 @@
 # Instruments et capacités
 
-**Statut :** projet documentaire à valider. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Aucun résultat physique établi. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source interne : dossier autonome de reprise du 3 décembre 2026, annexe C (audit), sections indiquées ci-dessous. Les références historiques ne constituent pas une preuve de consultation actuelle.
 
@@ -42,7 +42,7 @@ Mode externe : observation sans modification si possible, pas de garantie d’id
 
 9. F06 — Coût énergétique de l’ensemble (I, A §6 ; B §2)
 
-Intitulé officiel conservé. Énergie en J, périmètres matériel et temporel explicites ; machine entière, composants, estimations, indisponibilité. E=C_fin−C_début ou E≈somme [(P_i+P_(i+1))/2]×(t_(i+1)−t_i) ; P_moy=E/T, T>0. Compteurs cohérents, unités converties, couverture documentée. Ne pas réinitialiser sans nécessité et autorisation. Débordement unique établi, module R connu : E=(R−C_début)+C_fin ; ne pas appliquer si reset ou nombre de tours ambigu. CPU+GPU n’est pas automatiquement la machine entière ; domaines parents/enfants peuvent se recouvrir.
+Pour les définitions, unités et formules F06, voir [METROLOGIE.md](METROLOGIE.md). Les règles de continuité et de sélection instrumentale sont précisées ci-dessous.
 
 Hiérarchie historique proposée : sélectionner d’abord le périmètre exact, puis mesure globale directe si recherchée et disponible, compteur matériel du domaine, intégration de puissance, estimation documentée, indisponibilité. La qualité réelle peut modifier le choix ; une mesure partielle ne remplace jamais une mesure globale. Une estimation doit conserver modèle, hypothèses et incertitudes. Référence indépendante non démontrée disponible. F06 est le risque critique : aucune preuve de mesure globale satisfaisante sans matériel supplémentaire. Ne pas affaiblir le cahier ni engager de dépense sans autorisation.
 
@@ -54,7 +54,6 @@ Hiérarchie historique proposée : sélectionner d’abord le périmètre exact,
 - NVML : https://developer.nvidia.com/management-library-nvml
 
 Les versions, permissions et capacités effectives seront contrôlées avant intégration. Aucun instrument ne constitue à lui seul une preuve de mesure globale.
-
 
 ## Matrice préliminaire de sondage
 | Instrument | Grandeur candidate | Contrôle avant utilisation |
@@ -69,7 +68,6 @@ Les versions, permissions et capacités effectives seront contrôlées avant int
 | CodeCarbon | estimation | modèle et hypothèses |
 | Référence indépendante | énergie globale | disponibilité, étalonnage et périmètre |
 Cette matrice est un plan de contrôle, pas une preuve de compatibilité. Chaque sélection ou rejet effectif sera consigné après sondage.
-
 
 ## Complément vérifié — compteurs énergétiques et continuité
 

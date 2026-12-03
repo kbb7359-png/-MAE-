@@ -1,10 +1,10 @@
 # Architecture logicielle
 
-**Statut :** brouillon documentaire, non implémenté. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
+**Statut :** référence documentaire intégrée, en revue ; conception non implémentée. Le [cahier des charges](../CAHIER_DES_CHARGES.md) prime.
 
 Source : dossier de reprise du 3 décembre 2026, annexe A (sections reprises ci-dessous) et annexe C (audit).
 
-## 14. Architecture logicielle
+## Architecture logicielle
 
 Neuf modules principaux ont été retenus.
 
@@ -56,7 +56,7 @@ Utiliser principalement dataclasses et typing.Protocol pour définir les structu
 
 ---
 
-## 15. Interface universelle des instruments
+## Interface universelle des instruments
 
 Fonctions conceptuelles retenues :
 
@@ -88,7 +88,7 @@ Une défaillance facultative ne doit pas nécessairement interrompre toute l'exp
 
 ---
 
-## 16. Structures de données communes
+## Structures de données communes
 
 Dix structures principales sont envisagées :
 
@@ -119,7 +119,7 @@ Le résultat doit pouvoir être vérifié à partir des données brutes.
 
 ---
 
-## 17. Organisation du code envisagée
+## Organisation du code envisagée
 
 src/mae/
 
@@ -170,7 +170,7 @@ Ne pas générer artificiellement des dizaines de fichiers vides.
 
 ---
 
-## 18. Règles architecturales
+## Règles architecturales
 
 INT-01 : interfaces communes et typées.
 
@@ -200,8 +200,7 @@ INT-12 : aucune simulation présentée comme une mesure réelle.
 
 ## Compléments proposés à formaliser
 
-Cycle de vie explicite, nettoyage idempotent, identité processus PID et instant de création, horodatage encadré, pertes signalées, brut immuable et calculs déterministes. Les signatures, types, cardinalités, transitions et règles de concurrence restent à spécifier. Les anciennes règles ARC ne sont pas intégralement récupérables. Voir [INSTRUMENTS.md](INSTRUMENTS.md), [METROLOGIE.md](METROLOGIE.md) et [EXPORT.md](EXPORT.md).
-
+Cycle de vie explicite, nettoyage idempotent, identité processus PID et instant de création, horodatage encadré, pertes signalées, brut immuable et calculs déterministes. Les signatures, types, cardinalités, transitions et règles de concurrence restent à spécifier. Voir [INSTRUMENTS.md](INSTRUMENTS.md), [METROLOGIE.md](METROLOGIE.md) et [EXPORT.md](EXPORT.md).
 
 ## Limite historique
 Les formulations originales ARC-01 à ARC-10 ne sont pas intégralement récupérables ; aucune correspondance exacte avec INT-01 à INT-12 n’est affirmée.

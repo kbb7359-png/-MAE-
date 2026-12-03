@@ -12,7 +12,7 @@ Chaque étape nécessite validation avant la suivante. D00 documentaire confiée
 6. Deux documents expérimentaux.
 7. Cinq documents de gouvernance.
 8. Audit des seize documents : exhaustivité, cohérence, traçabilité, réserves.
-9. Intégration sur branche dédiée (proposition : docs/consolidation-mae), trois documents existants et treize nouveaux ; préserver le cahier sans autorisation de changement.
+9. Intégration sur branche dédiée (`docs/consolidation-mae`), trois documents existants et treize nouveaux ; préserver le cahier sans autorisation de changement.
 10. Revue PR, diff et contrôles réellement exécutés.
 11. Fusion après autorisation explicite.
 12. Préparation des missions Codex.
@@ -24,7 +24,7 @@ Chaque étape nécessite validation avant la suivante. D00 documentaire confiée
 État : étapes 1–8 validées par le responsable ; les seize documents sont intégrés sur la branche dédiée, étape 9 en attente de validation. La PR #2 reste ouverte ; revue et fusion distinctes. Aucun test physique établi.
 
 ## Missions indicatives après D00
-D01 fondations ; D02 adaptation ; D03 instrumentation ; D04 expériences ; D05 noyau scientifique ; D06 métrologie/validation ; D07 export ; D08 intégration ; D09 Alpha ; D10 Bêta ; D11 V1. Découpage à optimiser après audit, pas nécessairement douze PR. Chaque mission précise ID, objectif, contexte, prérequis, documents, exigences, périmètre, fichiers, contraintes, tests, critères, interdictions, livrables, GitHub et rapport. Éviter recherches et réécritures redondantes, prompts répétitifs et tâches trop petites ou incontrôlables.
+D01 fondations ; D02 adaptation ; D03 instrumentation ; D04 expériences ; D05 noyau scientifique ; D06 métrologie/validation ; D07 export ; D08 intégration ; D09 Alpha ; D10 Bêta ; D11 V1. Découpage à optimiser après audit, nombre de PR à déterminer. Chaque mission précise ID, objectif, contexte, prérequis, documents, exigences, périmètre, fichiers, contraintes, tests, critères, interdictions, livrables, GitHub et rapport. Éviter recherches et réécritures redondantes, prompts répétitifs et tâches trop petites ou incontrôlables.
 
 ## Critères de passage
 - Alpha : architecture opérationnelle, détection, instruments portables et premiers natifs, six catégories modélisées, acquisition accessible réelle, indisponibilités explicites, calculs testés, export JSON, tests automatisés, limites documentées. Pas de validation physique implicite.
