@@ -167,6 +167,16 @@ class Attempt:
 
 @dataclass(frozen=True, slots=True)
 class OfficialAuthorization:
+    """Garde-fou logiciel déclaratif lié à l'identité d'une configuration.
+
+    L'authentification du responsable, la signature numérique, la preuve
+    indépendante d'une autorisation humaine, les permissions système ou
+    matérielles et la validation scientifique ou métrologique sont hors de
+    sa portée. L'instanciation enregistre une déclaration de l'appelant.
+    Tout essai physique officiel exige l'autorisation effective du responsable,
+    obtenue séparément. Un run synthétique de rôle officiel reste une simulation.
+    """
+
     config_id: str
     reason: str
 
