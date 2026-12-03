@@ -2,6 +2,8 @@ name: Vérification du dépôt
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +17,7 @@ jobs:
       - name: Vérifier les documents obligatoires
         shell: pwsh
         run: |
-          foreach ($file in 'AGENTS.md', 'CAHIER_DES_CHARGES.md', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs/ARCHITECTURE.md', 'docs/DECISIONS.md', 'docs/DEPENDANCES.md', 'docs/EXPORT.md', 'docs/INSTRUMENTS.md', 'docs/METROLOGIE.md', 'docs/PROTOCOLES.md', 'docs/RECHERCHES.md', 'docs/ROADMAP.md', 'docs/SECURITE.md', 'docs/VALIDATION.md') {
+          foreach ($file in 'AGENTS.md', 'CAHIER_DES_CHARGES.md', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs/ARCHITECTURE.md', 'docs/DECISIONS.md', 'docs/DEPENDANCES.md', 'docs/EXPORT.md', 'docs/INSTRUMENTS.md', 'docs/METROLOGIE.md', 'docs/PROTOCOLES.md', 'docs/RECHERCHES.md', 'docs/ROADMAP.md', 'docs/SECURITE.md', 'docs/VALIDATION.md', 'docs/MISSIONS_CODEX.md') {
             if (!(Test-Path -LiteralPath $file -PathType Leaf) -or
                 (Get-Item -LiteralPath $file).Length -eq 0) {
               throw "Document obligatoire absent ou vide : $file"

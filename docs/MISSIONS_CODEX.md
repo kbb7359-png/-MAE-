@@ -1,0 +1,57 @@
+# Plan des missions Codex — MAE V1
+
+Statut : proposition de l'étape 12, non autorisation de développement. Référentiel : main au commit 2db2a15 et les seize documents intégrés. Le cahier des charges prime ; sa validation formelle a été donnée le 3 décembre 2026. Aucune preuve physique n'est revendiquée.
+
+## Règles communes
+
+Lire [AGENTS.md](../AGENTS.md), [cahier des charges](../CAHIER_DES_CHARGES.md), [DECISIONS.md](DECISIONS.md), [ROADMAP.md](ROADMAP.md) et les références de la mission. Une mission à la fois, branche codex/dNN-description depuis main à jour, PR avec diff et preuves ; aucune fusion sans accord. Pas de dépense, élévation de privilèges, pilote automatique, IA intégrée, transfert automatique, modification du cahier ni suppression majeure. Ne pas inventer de mesure ou de test. Utiliser les choix délégués sous réserve de confirmation des jalons ; signaler les incompatibilités avant de changer de stratégie. Aucun développement avant validation du cahier, des fondations et de l'architecture.
+
+Rapport obligatoire : ID, commit de départ, objectif, fichiers, décisions et sources, commandes réellement exécutées, attendu/observé, tests réussis/échoués/non exécutés avec motif, risques, limites, preuves, branche/commit/PR et prochaine action. Aucun succès simulé. Tests physiques séparés des tests cloud. Les validations de mission internes ne remplacent pas les validations des étapes 13–16 par le responsable.
+
+## D01 — Fondations et prévol (sans code initialement)
+
+Prérequis : étape 12 approuvée ; accès Codex au dépôt confirmé. Lire toutes les références, vérifier branche, environnement réel (OS, architecture, Python 3.13, Git, permissions, accès réseau et quotas), distinguer cloud et PC. Vérifier versions, licences directes/transitives, compatibilités et vulnérabilités des dépendances proposées à partir de sources officielles ; aucune installation avant contrôle. Formaliser les contrats : dix structures, identifiants, unités, statuts, erreurs, cycle de vie des instruments, concurrence, immutabilité, horodatage, schéma JSON et stratégie de tests. Références : ARCHITECTURE, DEPENDANCES, EXPORT, METROLOGIE, VALIDATION, SECURITE. Livrable : rapport de prévol et propositions documentaires en PR, matrice exigences/contrats/tests. Critères : accès démontré, commandes et résultats consignés, contrats cohérents, choix et blocages explicites ; obtenir validation des fondations et architecture avant code. Ne pas créer de prototype. Ensuite seulement, sous autorisation, créer pyproject.toml, src/mae et tests minimaux, configuration de qualité et CI Python avec versions vérifiées. Tester installation locale, import et tests de base ; pas de dossiers vides artificiels.
+
+## D02 — Adaptation à l'environnement
+
+Prérequis : D01 et autorisation de coder. Références ARCHITECTURE, INSTRUMENTS, SECURITE. Périmètre src/mae/environment, models, tests. Détecter OS, matériel, versions, permissions et capacités sans élévation ; distinguer indisponibilité et erreur. Tests simulés Windows/Linux/macOS, permission refusée, environnement incomplet, et sondage réel accessible. Critère : profil traçable, absence de fausse capacité, pas de promesse de compatibilité non testée.
+
+## D03 — Instrumentation et acquisition
+
+Prérequis D02. Références INSTRUMENTS, METROLOGIE, ARCHITECTURE, SECURITE. Périmètre instruments, acquisition, models, tests. Registre, probe/capabilities/configure/start/sample/stop/close, sélection portable puis native selon preuve ; timestamps monotones, identité processus, données brutes, pertes, nettoyage. Tests cycle de vie, erreurs, interruption, reset, débordement, permissions, surcoût pilote ; aucun capteur simulé présenté réel. Critère : acquisition accessible réelle et erreurs explicites, couverture et limites consignées. F06 globale non démontrée reste indisponible.
+
+## D04 — Expériences et protocoles
+
+Prérequis D03. Références PROTOCOLES, ARCHITECTURE, SECURITE. Périmètre experiment, experiments, tests. Configurations, runs, phases, répétitions, équivalence, limites et nettoyage. Implémenter EXP-01 à EXP-07 selon paramètres exacts du document ; EXP-05 six tailles de tampon, EXP-07 acquisition énergétique encadrant les phases. Tests entrées, équivalence, candidats échoués, interruption et séparation des phases. Critère : sept protocoles reproductibles en conception et tests logiciels, pilotes distincts des essais officiels.
+
+## D05 — Noyau scientifique F01–F06
+
+Prérequis D04. Références METROLOGIE, INSTRUMENTS, cahier. Périmètre metrics/f01_storage.py à f06_energy.py, models, tests. Calculs purs sans accès matériel ; unités, provenance, statuts, périmètres, données brutes. Tester valeurs synthétiques, zéro, données absentes, seuil compensation/gain strict, recouvrements, intégration puissance, resets et couverture. Critère : six catégories modélisées et calculs traçables ; aucune agrégation incompatible, aucune énergie partielle qualifiée globale.
+
+## D06 — Métrologie et validation
+
+Prérequis D05. Références METROLOGIE, VALIDATION, PROTOCOLES. Périmètre validation, metrics, tests. Formaliser incertitudes type A/B, covariance, couverture, règles de décision, équivalence et niveaux de preuve. Exécuter cas U01–U08 et VAL-01–VAL-12 selon applicabilité et dépendances ; reporter les cas export à D07. Critère : calculs vérifiés, indéterminé distinct de succès, seuils physiques proposés puis figés avant essais officiels ; aucune validation physique anticipée.
+
+## D07 — Export autonome
+
+Prérequis D06. Références EXPORT, VALIDATION, SECURITE. Périmètre export, schemas, examples, tests. JSON UTF-8, schéma 2020-12, douze sections, références, grands entiers sans perte, statuts, incertitudes, écriture atomique, confidentialité. Tests V01/V02/V03, NaN, identifiants, références, null, interruption, VAL-09/11/12 et lecture humaine. Critère : fichier unique autonome, calculs reproductibles, échec conservé, aucun transfert automatique ; interprétation IA externe manuelle à tester en Bêta.
+
+## D08 — Intégration et CLI
+
+Prérequis D07. Références ARCHITECTURE, PROTOCOLES, EXPORT, SECURITE. Périmètre cli, orchestration, tests, README, CI. Relier modules, commandes documentées, erreurs, codes de sortie, expérience intégrée et export. Tests de bout en bout avec instruments simulés clairement identifiés et instruments réels accessibles ; tests régression, qualité, audit dépendances. Critère : parcours utilisable et traçable, aucune commande fictive, aucun accès matériel non autorisé.
+
+## D09 — Jalon Alpha (étape 13)
+
+Prérequis D08. Références ROADMAP, VALIDATION, DEPENDANCES. Vérifier critères Alpha, matrice F01–F06, tests, CI, limites, documentation de lancement. Tester distribution si stratégie autorisée ; pas de publication sans accord. Livrable : rapport Alpha et PR de corrections ciblées, preuves et liste des indisponibilités. Critère : acquisition réelle accessible, six catégories modélisées, export autonome et tests réussis ; validation physique non implicite. Soumettre étape 13 au responsable.
+
+## D10 — Bêta (étape 14)
+
+Prérequis Alpha validée, autorisation essais physiques. Références PROTOCOLES, METROLOGIE, VALIDATION, ROADMAP. Pilotes sur matériel réel, caractérisation résolution, couverture, fréquence, répétitions, surcoût, incertitude et référence énergétique indépendante ; définir seuils avant essais officiels. Vérifier compatibilités réelles, distribution, lecture humaine et interprétation IA manuelle. Tests et corrections ciblées, preuves anonymisées. Critère : limites et résultats réels consignés, seuils justifiés, aucune dépense ni mesure globale fictive. Soumettre étape 14.
+
+## D11 — Validation officielle et V1 (étapes 15–16)
+
+Prérequis Bêta validée, seuils et protocoles figés, autorisation essais. Exécuter les sept protocoles officiels, vérifier les six fonctions, équivalence, incertitudes, export unique et reproduction. Conserver échecs et preuves. F06 sans couverture globale et référence adaptée bloque conformité V1. Soumettre étape 15 avant finalisation. Après validation : audit dépendances et SBOM, tests distribution et empreintes SHA-256, documentation, version et changelog, PR finale. Publication uniquement sur autorisation explicite. Critère V1 : toutes exigences obligatoires validées, aucun défaut critique connu, distribution testée. Soumettre étape 16.
+
+## Premier message à Codex (après autorisation)
+
+Exécute uniquement le prévol documentaire D01 de docs/MISSIONS_CODEX.md. Lis AGENTS.md et le cahier des charges puis les références. Ne développe aucun code, n'installe aucune dépendance, ne fusionne rien. Vérifie ton environnement et l'accès au dépôt, propose les contrats et la stratégie de tests, rapporte les preuves et blocages. Arrête-toi avant toute implémentation et attends validation.

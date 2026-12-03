@@ -21,7 +21,7 @@ Chaque étape nécessite validation avant la suivante. D00 documentaire confiée
 15. Validation des sept protocoles et six fonctions.
 16. Finalisation et publication V1 après autorisation.
 
-État : étapes 1–9 validées par le responsable ; les seize documents sont intégrés sur la branche dédiée. Étape 10 : revue de la PR #2 en cours, fusion distincte soumise à autorisation. Aucun test physique établi.
+État : étapes 1–11 validées ; PR #2 fusionnée dans main (`2db2a15`). Étape 12 : préparation des missions Codex, soumise à validation. Cahier des charges validé définitivement le 3 décembre 2026. Aucun test physique établi. Voir [MISSIONS_CODEX.md](MISSIONS_CODEX.md).
 
 ## Missions indicatives après D00
 D01 fondations ; D02 adaptation ; D03 instrumentation ; D04 expériences ; D05 noyau scientifique ; D06 métrologie/validation ; D07 export ; D08 intégration ; D09 Alpha ; D10 Bêta ; D11 V1. Découpage à optimiser après audit, nombre de PR à déterminer. Chaque mission précise ID, objectif, contexte, prérequis, documents, exigences, périmètre, fichiers, contraintes, tests, critères, interdictions, livrables, GitHub et rapport. Éviter recherches et réécritures redondantes, prompts répétitifs et tâches trop petites ou incontrôlables.
