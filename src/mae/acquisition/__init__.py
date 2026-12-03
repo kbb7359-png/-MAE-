@@ -39,6 +39,7 @@ class InstrumentCapture:
     incidents: tuple[Incident, ...]
     release_confirmed: bool | None
     stop_report: StopReport | None = None
+    effective_configuration: Configuration | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,7 @@ class _Capture:
     target: AcquisitionTarget
     capabilities: dict[str, InstrumentCapability]
     session: Session | None = None
+    effective_configuration: Configuration | None = None
     readings: list[Reading] = field(default_factory=list)
     excluded_readings: list[Reading] = field(default_factory=list)
     seen: set[tuple[str, str, int]] = field(default_factory=set)
@@ -164,6 +166,7 @@ class _Capture:
             tuple(self.incidents),
             self.release_confirmed,
             self.stop_seen,
+            self.effective_configuration,
         )
 
 
@@ -225,7 +228,9 @@ class Acquisition:
                     continue
                 capture.owned = True
                 try:
-                    instrument.configure(capture.target.configuration)
+                    capture.effective_configuration = instrument.configure(
+                        capture.target.configuration
+                    )
                     capture.session = instrument.start(self._run_id)
                     capture.active = True
                 except InstrumentError as error:
