@@ -15,9 +15,24 @@ jobs:
       - name: Vérifier les documents obligatoires
         shell: pwsh
         run: |
-          foreach ($file in 'AGENTS.md', 'CAHIER_DES_CHARGES.md', 'README.md') {
+          foreach ($file in 'AGENTS.md', 'CAHIER_DES_CHARGES.md', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs/ARCHITECTURE.md', 'docs/DECISIONS.md', 'docs/DEPENDANCES.md', 'docs/EXPORT.md', 'docs/INSTRUMENTS.md', 'docs/METROLOGIE.md', 'docs/PROTOCOLES.md', 'docs/RECHERCHES.md', 'docs/ROADMAP.md', 'docs/SECURITE.md', 'docs/VALIDATION.md') {
             if (!(Test-Path -LiteralPath $file -PathType Leaf) -or
                 (Get-Item -LiteralPath $file).Length -eq 0) {
               throw "Document obligatoire absent ou vide : $file"
             }
           }
+      - name: Vérifier les liens Markdown locaux
+        shell: python
+        run: |
+          import pathlib, re
+          root = pathlib.Path.cwd().resolve()
+          for file in root.rglob("*.md"):
+              if ".git" in file.parts:
+                  continue
+              content = file.read_text(encoding="utf-8")
+              for target in re.findall(r"\]\(([^\s)]+)\)", content):
+                  if target.startswith(("#", "http://", "https://", "mailto:")):
+                      continue
+                  dest = (file.parent / target.split("#", 1)[0]).resolve()
+                  if not dest.is_relative_to(root) or not dest.exists():
+                      raise SystemExit(f"Lien local invalide : {file}: {target}")
