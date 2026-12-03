@@ -232,7 +232,7 @@ def test_nominal_cycle_and_idempotence(instrument, profile):
     stopped = instrument.stop("finished")
     assert stopped.batch.readings == (reading(1),)
     assert stopped.batch.incidents == (
-        Incident("stop", "duplicate_or_out_of_order_reading"),
+        Incident("stop", "duplicate_or_out_of_order_reading", ("fixture-energy",)),
     )
     assert stopped.release_confirmed
     assert instrument.stop("again") is stopped
@@ -544,7 +544,7 @@ def test_interrupted_sample_retains_drained_readings_after_cleanup_retry(
     assert closed.release_confirmed and closed.stop is pending.stop
     assert closed.incidents == (
         Incident("sample", "interrupted"),
-        Incident("stop", "duplicate_or_out_of_order_reading"),
+        Incident("stop", "duplicate_or_out_of_order_reading", ("fixture-energy",)),
         Incident("close", "release_unconfirmed"),
     )
     assert instrument.close() is closed
