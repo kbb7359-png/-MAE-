@@ -21,7 +21,7 @@ Référentiel documentaire consolidé ; préparation des missions Codex. Aucun l
 
 ## Références
 
-- [Cahier des charges](CAHIER_DES_CHARGES.md) : référence prioritaire, version initiale à valider.
+- [Cahier des charges](CAHIER_DES_CHARGES.md) : référence prioritaire, version initiale validée le 3 décembre 2026.
 - [Instructions](AGENTS.md) et [feuille de route](docs/ROADMAP.md).
 - [Recherches](docs/RECHERCHES.md), [métrologie](docs/METROLOGIE.md), [instruments](docs/INSTRUMENTS.md), [décisions](docs/DECISIONS.md).
 - [Architecture](docs/ARCHITECTURE.md), [dépendances](docs/DEPENDANCES.md), [sécurité](docs/SECURITE.md), [export](docs/EXPORT.md).

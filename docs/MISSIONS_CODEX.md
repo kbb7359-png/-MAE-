@@ -1,6 +1,6 @@
 # Plan des missions Codex — MAE V1
 
-Statut : proposition de l'étape 12, non autorisation de développement. Référentiel : main au commit 2db2a15 et les seize documents intégrés. Le cahier des charges prime ; sa validation formelle reste obligatoire. Aucune preuve physique n'est revendiquée.
+Statut : proposition de l'étape 12, non autorisation de développement. Référentiel : main au commit 2db2a15 et les seize documents intégrés. Le cahier des charges prime ; sa validation formelle a été donnée le 3 décembre 2026. Aucune preuve physique n'est revendiquée.
 
 ## Règles communes
 

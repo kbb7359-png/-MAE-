@@ -1,5 +1,5 @@
 # MAE V1 — CAHIER DES CHARGES SCIENTIFIQUE ET FONCTIONNEL
-Version initiale — à valider
+Version initiale — validée définitivement par le responsable le 3 décembre 2026
 Nom proposé : Mesure, Analyse et Évaluation (MAE).
 
 ## 1. OBJECTIF
@@ -32,7 +32,7 @@ Le fichier doit contenir :
 - Informations nécessaires pour reproduire l'expérience et interpréter les comparaisons.
 Le format définitif n'est pas imposé. L'export doit rester aussi simple que possible sans sacrifier la traçabilité scientifique.
 
-5. FLUX D'UTILISATION
+## 5. FLUX D'UTILISATION
 L'utilisateur définit une expérience. MAE collecte les mesures, calcule et documente les résultats, puis génère le fichier unique. L'utilisateur transmet manuellement ce fichier à une IA externe pour interprétation et propositions d'optimisation. Les propositions de l'IA devront être vérifiées par de nouvelles expériences avant d'être considérées comme validées.
 
 ## 6. PÉRIMÈTRE ET CONTRAINTES
