@@ -21,4 +21,4 @@ Projet en consolidation documentaire. Aucun logiciel utilisable ni commande d'in
 - [Protocoles](docs/PROTOCOLES.md), [validation](docs/VALIDATION.md).
 - [Historique](CHANGELOG.md), [licence](LICENSE).
 
-Licence retenue : Apache 2.0 ; audit des composants avant distribution. Ce document est un brouillon destiné à l'intégration documentaire, pas une annonce de disponibilité.
+Licence retenue : Apache 2.0 ; audit des composants avant distribution. Les seize documents de référence sont intégrés sur la branche dédiée (PR #2), en attente de revue et de fusion autorisée. Ceci n'est pas une annonce de disponibilité.
