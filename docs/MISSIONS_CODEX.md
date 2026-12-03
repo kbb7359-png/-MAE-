@@ -1,6 +1,6 @@
 # Plan des missions Codex — MAE V1
 
-Statut : proposition de l'étape 12, non autorisation de développement. Référentiel : main au commit 2db2a15 et les seize documents intégrés. Le cahier des charges prime ; sa validation formelle a été donnée le 3 décembre 2026. Aucune preuve physique n'est revendiquée.
+Statut : étape 12 validée par le responsable, étape 13 engagée en phase de fondations. Référence de départ D01-B2 sur main : `a35ba2feda163d8d4e6e883c1ae786e8462dec89`. La revue des fondations et leur validation précèdent toute autorisation de développement. Le cahier des charges prime ; sa validation formelle a été donnée le 3 décembre 2026. Aucune preuve physique n'est revendiquée.
 
 ## Règles communes
 
@@ -11,6 +11,8 @@ Rapport obligatoire : ID, commit de départ, objectif, fichiers, décisions et s
 ## D01 — Fondations et prévol (sans code initialement)
 
 Prérequis : étape 12 approuvée ; accès Codex au dépôt confirmé. Lire toutes les références, vérifier branche, environnement réel (OS, architecture, Python 3.13, Git, permissions, accès réseau et quotas), distinguer cloud et PC. Vérifier versions, licences directes/transitives, compatibilités et vulnérabilités des dépendances proposées à partir de sources officielles ; aucune installation avant contrôle. Formaliser les contrats : dix structures, identifiants, unités, statuts, erreurs, cycle de vie des instruments, concurrence, immutabilité, horodatage, schéma JSON et stratégie de tests. Références : ARCHITECTURE, DEPENDANCES, EXPORT, METROLOGIE, VALIDATION, SECURITE. Livrable : rapport de prévol et propositions documentaires en PR, matrice exigences/contrats/tests. Critères : accès démontré, commandes et résultats consignés, contrats cohérents, choix et blocages explicites ; obtenir validation des fondations et architecture avant code. Ne pas créer de prototype. Ensuite seulement, sous autorisation, créer pyproject.toml, src/mae et tests minimaux, configuration de qualité et CI Python avec versions vérifiées. Tester installation locale, import et tests de base ; pas de dossiers vides artificiels.
+
+D01-A est partielle (voir [prévol et reprise](PREVOL_D01_A.md)). D01-B a proposé les contrats et la matrice. D01-B2 les consolide dans [CONTRATS.md](CONTRATS.md) pour revue. D01-C reste en attente d'une instruction distincte après revue et validation.
 
 ## D02 — Adaptation à l'environnement
 
