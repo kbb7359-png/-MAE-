@@ -186,6 +186,7 @@ class Instrument(ABC):
             ):
                 if not self._confirm_release():
                     return CloseReport(False, self._history)
+                return self._seal_close(self._last_stop)
             return self._seal_close()
 
     def _recover(self, failure: Batch) -> None:
@@ -208,9 +209,9 @@ class Instrument(ABC):
         self._history += batch.incidents
         confirmed = self._confirm_release()
         report = StopReport(reason, Batch(batch.readings, self._history), confirmed)
+        self._last_stop = report
         if confirmed:
             self._state = InstrumentState.STOPPED
-            self._last_stop = report
         return report
 
     def _close_running(

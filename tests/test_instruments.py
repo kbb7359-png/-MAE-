@@ -292,16 +292,28 @@ def test_partial_setup_failure_recovers_to_probed(instrument, profile, operation
     assert instrument.calls[-1] == "release"
 
 
+@pytest.mark.parametrize("operation", ["configure", "start"])
 def test_repeated_cleanup_failures_keep_incidents_and_allow_only_close(
-    instrument, profile
+    instrument, profile, operation
 ):
     instrument.probe(profile)
-    instrument.overrides["configure"] = OSError()
+    if operation == "start":
+        instrument.configure(requested())
+        instrument.overrides["start"] = InstrumentError(
+            "start_failed", batch=Batch((reading(),))
+        )
+    else:
+        instrument.overrides["configure"] = OSError()
     instrument.overrides["release"] = InstrumentError("driver_busy")
     with pytest.raises(InstrumentError) as error:
-        instrument.configure(requested())
-    initial = (Incident("configure", "OSError"), Incident("close", "driver_busy"))
-    assert error.value.batch.incidents == initial
+        if operation == "start":
+            instrument.start("run-1")
+        else:
+            instrument.configure(requested())
+    initial_code = "start_failed" if operation == "start" else "OSError"
+    initial = (Incident(operation, initial_code), Incident("close", "driver_busy"))
+    initial_batch = Batch((reading(),) if operation == "start" else (), initial)
+    assert error.value.batch == initial_batch
     assert instrument.state == InstrumentState.CLEANUP_PENDING
     for call in (
         lambda: instrument.probe(profile),
@@ -326,6 +338,8 @@ def test_repeated_cleanup_failures_keep_incidents_and_allow_only_close(
     instrument.overrides["release"] = True
     closed = instrument.close()
     assert closed.release_confirmed and closed.incidents == second.incidents
+    assert closed.stop is None
+    assert error.value.batch == initial_batch
     assert instrument.state == InstrumentState.CLOSED and instrument.close() is closed
 
 
@@ -372,13 +386,21 @@ def test_failed_stop_preserves_partial_and_defers_cleanup_to_close(instrument, p
     assert partial.batch.readings == (reading(),)
     assert not partial.release_confirmed
     assert instrument.state == InstrumentState.CLEANUP_PENDING
+    instrument.overrides["release"] = InstrumentError("driver_busy")
+    retry = instrument.close()
+    assert not retry.release_confirmed
     instrument.overrides["release"] = True
     closed = instrument.close()
-    assert closed.release_confirmed and closed.stop is None
+    assert closed.release_confirmed and closed.stop is partial
+    assert closed.stop.batch.readings == (reading(),)
+    assert not closed.stop.release_confirmed
     assert closed.incidents == (
         Incident("stop", "drain_failed"),
         Incident("close", "release_unconfirmed"),
+        Incident("close", "driver_busy"),
     )
+    assert instrument.close() is closed
+    assert instrument.calls.count("stop") == 1
 
 
 def test_late_sample_keeps_native_reading_and_reports_deadline(
@@ -437,9 +459,7 @@ def test_calls_on_one_instance_are_serialized(instrument, profile):
     assert visited == ["sample entry", "sample exit", "stop entry"]
 
 
-def test_close_while_running_reports_final_batch_only_on_first_attempt(
-    instrument, profile
-):
+def test_close_while_running_retains_original_stop_report_on_retry(instrument, profile):
     run(instrument, profile)
     instrument.overrides["stop"] = Batch((reading(),))
     instrument.overrides["release"] = False
@@ -449,7 +469,8 @@ def test_close_while_running_reports_final_batch_only_on_first_attempt(
     assert instrument.state == InstrumentState.CLEANUP_PENDING
     instrument.overrides["release"] = True
     closed = instrument.close()
-    assert closed.release_confirmed and closed.stop is None
+    assert closed.release_confirmed and closed.stop is partial.stop
+    assert instrument.close() is closed
     assert instrument.calls.count("stop") == 1
 
 
@@ -479,3 +500,52 @@ def test_invalid_drain_still_releases_resources(instrument, profile):
     assert stopped.release_confirmed
     assert stopped.batch.incidents == (Incident("stop", "invalid_batch"),)
     assert instrument.state == InstrumentState.STOPPED
+
+
+@pytest.mark.parametrize("probe", ["none", "success", "failure"])
+def test_close_without_acquired_resources(instrument, profile, probe):
+    if probe == "failure":
+        instrument.overrides["probe"] = PermissionError()
+    if probe != "none":
+        report = instrument.probe(profile)
+        if probe == "failure":
+            assert report.incidents == (Incident("probe", "permission_denied"),)
+        assert instrument.state == InstrumentState.PROBED
+    else:
+        assert instrument.state == InstrumentState.NEW
+
+    closed = instrument.close()
+    assert closed.release_confirmed
+    assert closed.stop is None and not closed.incidents
+    assert instrument.state == InstrumentState.CLOSED
+    assert instrument.close() is closed
+    assert instrument.calls == ([] if probe == "none" else ["probe"])
+
+
+def test_interrupted_sample_retains_drained_readings_after_cleanup_retry(
+    instrument, profile
+):
+    run(instrument, profile)
+    instrument.overrides["sample"] = InstrumentError(
+        "interrupted", batch=Batch((reading(),))
+    )
+    instrument.overrides["stop"] = Batch((reading(), reading(1)))
+    instrument.overrides["release"] = False
+    with pytest.raises(InstrumentError, match="interrupted") as error:
+        instrument.sample()
+    assert instrument.state == InstrumentState.CLEANUP_PENDING
+    assert error.value.batch.readings == (reading(),)
+    pending = error.value.close_report
+    assert not pending.release_confirmed
+    assert pending.stop.batch.readings == (reading(1),)
+
+    instrument.overrides["release"] = True
+    closed = instrument.close()
+    assert closed.release_confirmed and closed.stop is pending.stop
+    assert closed.incidents == (
+        Incident("sample", "interrupted"),
+        Incident("stop", "duplicate_or_out_of_order_reading"),
+        Incident("close", "release_unconfirmed"),
+    )
+    assert instrument.close() is closed
+    assert instrument.calls.count("stop") == 1
