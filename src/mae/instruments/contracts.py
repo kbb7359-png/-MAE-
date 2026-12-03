@@ -177,6 +177,7 @@ class Reading:
     t1_ns: int
     value: NativeValue
     origin: Origin
+    clock_domain_id: str | None = None
 
     def __post_init__(self) -> None:
         if (
