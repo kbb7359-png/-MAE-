@@ -96,7 +96,10 @@ def test_platform_profiles(
     assert mechanisms[native].permission == PermissionStatus.UNKNOWN
     assert mechanisms[other].status == DetectionStatus.UNSUPPORTED
     assert mechanisms["whole_machine_energy"].status == DetectionStatus.UNKNOWN
-    assert mechanisms["system_memory_snapshot"].status == DetectionStatus.VERIFIED
+    snapshot = mechanisms["system_memory_snapshot"]
+    assert snapshot.status == DetectionStatus.VERIFIED
+    assert snapshot.permission == PermissionStatus.ALLOWED
+    assert mechanisms["whole_machine_energy"].permission == PermissionStatus.UNKNOWN
     if system == "Darwin":
         assert macos_read.call_args.args[0] == ["/usr/sbin/sysctl", "-n", "hw.memsize"]
         assert macos_read.call_args.kwargs["timeout"] == 2
@@ -164,22 +167,42 @@ def test_unknown_os_and_immutability(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("runner", "expected"),
-    [("github-hosted", ExecutionContext.CLOUD), ("self-hosted", None)],
+    ("actions", "runner", "expected"),
+    [
+        ("true", "github-hosted", ExecutionContext.CLOUD),
+        ("true", "self-hosted", None),
+        (None, "github-hosted", None),
+        ("true", None, None),
+    ],
 )
-def test_runner_context_without_provenance(monkeypatch, runner, expected):
-    monkeypatch.setattr(
-        os, "environ", {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": runner}
-    )
+def test_runner_context_uses_only_declared_metadata(
+    monkeypatch, actions, runner, expected
+):
+    for name, value in (("GITHUB_ACTIONS", actions), ("RUNNER_ENVIRONMENT", runner)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    context = detect_environment().execution_context
+    assert context.value == expected
+    assert context.permission == PermissionStatus.UNKNOWN
+    if expected is None:
+        assert context.status == DetectionStatus.UNKNOWN
+        assert context.reason == "no_host_evidence"
+    else:
+        assert context.status == DetectionStatus.VERIFIED
+        assert context.source == "GitHub Actions: GITHUB_ACTIONS, RUNNER_ENVIRONMENT"
+
+
+def test_runner_context_does_not_set_provenance_or_energy_permissions(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "github-hosted")
     profile = detect_environment()
-    assert profile.execution_context.value == expected
-    assert profile.execution_context.status == (
-        DetectionStatus.VERIFIED if expected else DetectionStatus.UNKNOWN
-    )
     assert not hasattr(profile, "provenance")
-    assert next(
-        m for m in profile.mechanisms if m.name == "whole_machine_energy"
-    ).status == (DetectionStatus.UNKNOWN)
+    energy = next(m for m in profile.mechanisms if m.name == "whole_machine_energy")
+    assert energy.status == DetectionStatus.UNKNOWN
+    assert energy.permission == PermissionStatus.UNKNOWN
 
 
 def test_current_environment_read_only_probe():

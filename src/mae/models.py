@@ -6,6 +6,8 @@ from enum import StrEnum
 
 
 class DetectionStatus(StrEnum):
+    """Statut de la lecture à la source déclarée par l'observation."""
+
     VERIFIED = "verified"
     UNKNOWN = "unknown"
     UNAVAILABLE = "unavailable"
@@ -14,6 +16,8 @@ class DetectionStatus(StrEnum):
 
 
 class PermissionStatus(StrEnum):
+    """ALLOWED indique la réussite de la seule opération de lecture concernée."""
+
     ALLOWED = "allowed"
     DENIED = "denied"
     UNKNOWN = "unknown"
