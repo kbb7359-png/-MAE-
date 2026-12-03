@@ -17,7 +17,25 @@ L'utilisateur définit une expérience ; MAE acquiert les données, calcule et v
 
 ## État et utilisation
 
-Référentiel documentaire consolidé ; préparation des missions Codex. Aucun logiciel utilisable ni commande d'installation validée à ce stade. Sept protocoles conçus, aucune validation physique établie. Python 3.13 et CLI envisagés ; Windows, Linux et macOS sous réserve de capacités et essais réels. Aucun matériel supplémentaire payant imposé. L'énergie globale demeure un risque critique.
+Référentiel documentaire consolidé ; préparation des missions Codex. Le socle D01-C fournit l'installation du paquet et les contrôles de développement. Sept protocoles conçus, aucune validation physique établie. Python 3.13 et CLI envisagés ; Windows, Linux et macOS sous réserve de capacités et essais réels. Aucun matériel supplémentaire payant imposé. L'énergie globale demeure un risque critique.
+
+## Installer et vérifier le socle
+
+Depuis la racine du dépôt, avec un CPython 3.13 maintenu :
+
+```powershell
+python --version
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation --no-deps .
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -c "import mae; print(mae.__version__)"
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+```
+
+Sous Linux ou macOS, utiliser `./.venv/bin/python` à la place du chemin Windows. Le verrou couvre Windows x64, Linux x64 et macOS ARM64. Python 3.14 est la cible secondaire. Le paquet installé n'a aucune dépendance d'exécution à cette étape. Ces contrôles vérifient la construction, l'import et les outils de développement. Les mesures physiques restent à valider séparément.
 
 ## Références
 
