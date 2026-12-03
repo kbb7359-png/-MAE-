@@ -46,6 +46,7 @@ def storage_volume(
 def sampled_maximum(series: Series) -> MetricResult:
     cap = series.capability
     reason, value, coverage = None, None, Coverage(requested=series.requested)
+    contributing = set()
     try:
         values = normal_values(series, DatumKind.GAUGE, "B")
         if (
@@ -59,10 +60,11 @@ def sampled_maximum(series: Series) -> MetricResult:
         ):
             raise ValueError("Domaine d'horloge inconnu ou incompatible")
         points = {}
-        for reading, measured in zip(series.readings, values):
+        for index, (reading, measured) in enumerate(zip(series.readings, values)):
             time = midpoint(reading)
             point = Window(domain, time, time)
             if series.requested is None or series.requested.contains(point):
+                contributing.add(index)
                 points[time] = max(points.get(time, measured), measured)
         if not points:
             raise ValueError("Aucune lecture dans la fenêtre demandée")
@@ -84,7 +86,14 @@ def sampled_maximum(series: Series) -> MetricResult:
         formula="max(M_i)",
         value=value,
         reason=reason,
-        inputs=series.inputs("B"),
+        inputs=series.inputs("B", frozenset(contributing))
+        + (
+            TraceInput(
+                "sélection_des_points",
+                "1",
+                "Seuls les points dans la fenêtre demandée sont utilisés.",
+            ),
+        ),
         coverage=coverage,
         limits=("Maximum des points disponibles. Pic réel inconnu.",),
     )
@@ -98,18 +107,19 @@ def occupancy(series: Series, *, max_gap_ns: int) -> tuple[MetricResult, MetricR
         Coverage(requested=series.requested),
         (),
     )
+    observations = series.inputs("B", frozenset())
     try:
         if (
             cap.quantity not in STORAGE_KINDS
             and cap.quantity != "process_resident_memory"
         ):
             raise ValueError("Grandeur de stockage incompatible")
-        area, coverage, limits = integrate(series, "B", max_gap_ns)
+        area, coverage, limits, observations = integrate(series, "B", max_gap_ns)
         if area is None:
             reason = "aucun_intervalle_admissible"
     except ValueError as error:
         reason = str(error)
-    inputs = series.inputs("B") + (TraceInput("lacune_maximale", "ns", max_gap_ns),)
+    inputs = observations + (TraceInput("lacune_maximale", "ns", max_gap_ns),)
     common = dict(
         inputs=inputs,
         coverage=coverage,

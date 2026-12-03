@@ -42,19 +42,23 @@ class Series:
         for field in ("readings", "excluded_readings", "incidents"):
             object.__setattr__(self, field, tuple(getattr(self, field)))
 
-    def inputs(self, unit: str) -> tuple[TraceInput, ...]:
+    def inputs(
+        self, unit: str, contributing: frozenset[int] | None = None
+    ) -> tuple[TraceInput, ...]:
         entries = []
         for label, readings in (
             ("lecture", self.readings),
             ("lecture_exclue", self.excluded_readings),
         ):
-            used = label == "lecture"
-            for reading in readings:
+            for index, reading in enumerate(readings):
+                used = label == "lecture" and (
+                    contributing is None or index in contributing
+                )
                 reference = raw_reference(self.run_id, reading)
                 entries.extend(
                     (
                         TraceInput(
-                            label,
+                            label if used else "lecture_exclue",
                             self.capability.native_unit,
                             reading.value,
                             (reading.origin,),
@@ -220,7 +224,7 @@ def window_coverage(
 
 def integrate(
     series: Series, unit: str, max_gap_ns: int
-) -> tuple[Fraction | None, Coverage, tuple[str, ...]]:
+) -> tuple[Fraction | None, Coverage, tuple[str, ...], tuple[TraceInput, ...]]:
     if type(max_gap_ns) is not int or max_gap_ns <= 0:
         raise ValueError("Limite de lacune positive requise")
     values = normal_values(series, DatumKind.GAUGE, unit)
@@ -235,33 +239,55 @@ def integrate(
     windows = []
     area = Fraction(0)
     limits = set()
+    contributing = set()
+    intervals = []
     # L'ordre natif est la preuve d'ordre. Une inversion ou un recouvrement
     # des fenêtres de lecture bloque l'intégration plutôt que de retrier le brut.
     for i, (left, right) in enumerate(zip(readings, readings[1:])):
         if right.t0_ns < left.t1_ns:
             raise ValueError("Fenêtres de lecture inversées ou recouvrantes")
         window = measured_window(left, right)
+        rejection = None
         if series.requested is not None and not series.requested.contains(window):
-            limits.add("Fenêtre hors demande exclue sans extrapolation.")
-            continue
-        if (
+            rejection = "Fenêtre hors demande exclue sans extrapolation."
+        elif (
             right.segment_id != left.segment_id
             or right.sequence != left.sequence + 1
             or window.duration_ns > max_gap_ns
         ):
-            limits.add("Lacune ou rupture exclue sans interpolation.")
-            continue
-        if not window.duration_ns:
-            limits.add("Intervalle nul exclu.")
-            continue
-        windows.append(window)
-        area += (values[i] + values[i + 1]) * Fraction(
-            window.duration_ns, 2 * NS_PER_SECOND
+            rejection = "Lacune ou rupture exclue sans interpolation."
+        elif not window.duration_ns:
+            rejection = "Intervalle nul exclu."
+        else:
+            contributing.update((i, i + 1))
+            windows.append(window)
+            area += (values[i] + values[i + 1]) * Fraction(
+                window.duration_ns, 2 * NS_PER_SECOND
+            )
+        if rejection:
+            limits.add(rejection)
+        endpoints = (
+            raw_reference(series.run_id, left),
+            raw_reference(series.run_id, right),
+        )
+        intervals.append(
+            TraceInput(
+                "intervalle_rejeté" if rejection else "intervalle_admissible",
+                "1",
+                repr((endpoints[1].id, window.start_ns, window.end_ns, rejection)),
+                reference=endpoints[0],
+                used=False,
+            )
         )
     if series.incidents or series.excluded_readings:
         limits.add("Incidents ou lectures exclues présents dans l'acquisition.")
     coverage = window_coverage(tuple(windows), series.requested, partial=bool(limits))
-    return (area if windows else None), coverage, tuple(sorted(limits))
+    return (
+        (area if windows else None),
+        coverage,
+        tuple(sorted(limits)),
+        series.inputs(unit, frozenset(contributing)) + tuple(intervals),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +297,62 @@ class CounterContinuity:
     evidence: Reference
     module: Number
     maximum_increment: Number
+    window: Window | None = None
+    segment_id: str | None = None
+    sequences: tuple[int, int] | None = None
+    wrap_sequence: int | None = None
+    maximum_rate: Number | None = None
+    specification: Reference | None = None
+
+
+def _counter_bound(
+    series: Series,
+    unit: str,
+    proof: CounterContinuity,
+    wraps: tuple[int, ...],
+    values: tuple[Fraction, ...],
+) -> tuple[Fraction, Fraction]:
+    first, last = series.readings[0], series.readings[-1]
+    bracket = Window(first.clock_domain_id, first.t0_ns, last.t1_ns)
+    cap = series.capability
+    if (
+        proof.evidence.kind != "counter_continuity"
+        or proof.evidence.run_id != series.run_id
+        or proof.evidence.capability_id != cap.id
+        or proof.evidence.phase_id is not None
+        or proof.window != bracket
+        or proof.segment_id != first.segment_id
+        or proof.sequences != (first.sequence, last.sequence)
+        or proof.specification is None
+        or proof.specification.kind != "counter_specification"
+        or proof.specification.capability_id != cap.id
+        or proof.specification.run_id not in (None, series.run_id)
+        or proof.maximum_rate is None
+    ):
+        raise ValueError("Preuve de continuité incomplète ou étrangère au compteur")
+    native_unit = cap.native_unit
+    module = normalize(proof.module, native_unit, unit)
+    maximum = normalize(proof.maximum_increment, native_unit, unit)
+    rate = rational(proof.maximum_rate)
+    native_bound = rate * Fraction(bracket.duration_ns, NS_PER_SECOND)
+    if (
+        rate < 0
+        or native_bound > rational(proof.maximum_increment)
+        or not 0 <= maximum < module
+        or any(value >= module for value in values)
+        or wraps != (() if proof.wrap_sequence is None else (proof.wrap_sequence,))
+    ):
+        raise ValueError("Débordement, module ou borne d'incrément non démontrés")
+    if cap.native_range is not None:
+        low, high = map(rational, cap.native_range)
+        native_module = rational(proof.module)
+        compatible = high + 1 == native_module and all(
+            type(r.value) is int for r in series.readings
+        )
+        if low != 0 or not compatible:
+            raise ValueError("Module incohérent avec la plage native")
+    bound = native_bound * unit_factor(native_unit, unit).value
+    return module, bound
 
 
 def delta(
@@ -293,26 +375,16 @@ def delta(
             raise ValueError("Compteur désordonné")
         if right.sequence != left.sequence + 1 and proof is None:
             raise ValueError("Lacune de séquence sans preuve de continuité")
-    wraps = sum(right < left for left, right in zip(values, values[1:]))
+    wraps = tuple(
+        reading.sequence
+        for reading, left, right in zip(readings[1:], values, values[1:])
+        if right < left
+    )
     change = values[-1] - values[0]
     if proof is not None:
-        module = normalize(proof.module, series.capability.native_unit, unit)
-        maximum = normalize(
-            proof.maximum_increment, series.capability.native_unit, unit
-        )
-        if (
-            not 0 <= maximum < module
-            or any(value >= module for value in values)
-            or wraps > 1
-        ):
-            raise ValueError("Module ou nombre de tours non admissible")
-        if proof.evidence.run_id not in (
-            None,
-            series.run_id,
-        ) or proof.evidence.capability_id not in (None, series.capability.id):
-            raise ValueError("Preuve de continuité d'un autre compteur")
-        change += wraps * module
-        if not 0 <= change <= maximum:
+        module, bound = _counter_bound(series, unit, proof, wraps, values)
+        change += len(wraps) * module
+        if not 0 <= change <= bound:
             raise ValueError("Incrément incompatible avec la borne prouvée")
     elif wraps or series.capability.native_range is not None:
         raise ValueError("Reset ou débordement ambigu")
@@ -321,15 +393,31 @@ def delta(
 
 
 def counter_inputs(
-    series: Series, unit: str, proof: CounterContinuity | None
+    series: Series, unit: str, proof: CounterContinuity | None, *, used: bool = True
 ) -> tuple[TraceInput, ...]:
-    inputs = series.inputs(unit)
+    inputs = series.inputs(unit, None if used else frozenset())
     if proof is None:
         return inputs
-    unit = series.capability.native_unit
+    native_unit = series.capability.native_unit
     return inputs + (
-        TraceInput("module", unit, proof.module, reference=proof.evidence),
+        TraceInput("module", native_unit, proof.module, reference=proof.specification),
         TraceInput(
-            "incrément_maximal", unit, proof.maximum_increment, reference=proof.evidence
+            "incrément_maximal",
+            native_unit,
+            proof.maximum_increment,
+            reference=proof.evidence,
+        ),
+        TraceInput(
+            "débit_natif_maximal",
+            f"{native_unit}/s",
+            proof.maximum_rate,
+            reference=proof.specification,
+        ),
+        TraceInput("segment_continu", "1", proof.segment_id, reference=proof.evidence),
+        TraceInput(
+            "fenêtre_et_séquences",
+            "1",
+            repr((proof.window, proof.sequences, proof.wrap_sequence)),
+            reference=proof.evidence,
         ),
     )

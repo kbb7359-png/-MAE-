@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -17,8 +18,10 @@ from mae.metrics.model import (
     result,
     upstream,
 )
+from mae.metrics.series import raw_reference
 
 if TYPE_CHECKING:
+    from mae.experiment import PhaseRecord, RunRecord
     from mae.experiments import ProtocolRun
 
 CATEGORY = Category.CONVERSION
@@ -53,6 +56,79 @@ _RESOURCES = {
 }
 
 
+def _attributed(
+    cost: PhaseCost,
+    phase: PhaseRecord,
+    observed: dict,
+    record: RunRecord,
+) -> bool:
+    metric, ref = cost.metric, cost.attribution
+    leaves = metric.cost_sources
+    if (
+        not leaves
+        or metric.trace.exact_value is None
+        or any(
+            leaf.run_id != record.id or leaf.phase_id not in (None, phase.id)
+            for leaf in leaves
+        )
+    ):
+        return False
+    if ref.kind == "protocol_evidence":
+        event = {"to_csv": "csv_output", "from_csv": "json_output"}[phase.key]
+        if event not in observed or metric.quantity != "logical_transfer":
+            return False
+        index, details = observed[event]
+        return (
+            ref.id == f"{record.id}:evidence:{index}"
+            and metric.trace.exact_value == details["bytes"]
+            and metric.trace.provenance == (record.origin,)
+            and leaves == {ref}
+            and metric.scope == phase.scope
+        )
+    if ref.kind != "phase_result" or ref.id != phase.id:
+        return False
+    matches = [item.value for item in record.results if item.phase_id == phase.id]
+    if len(matches) != 1 or not isinstance(matches[0], Mapping):
+        return False
+    evidence = matches[0].get("cost_attributions", ())
+    if not isinstance(evidence, tuple):
+        return False
+    source_ids = tuple(sorted(leaf.id for leaf in leaves))
+    for entry in evidence:
+        if (
+            not isinstance(entry, Mapping)
+            or entry.get("metric_id") != metric.id
+            or entry.get("sources") != source_ids
+        ):
+            continue
+        if metric.coverage.windows:
+            if entry.get("mode") != "window" or record.acquisition is None:
+                return False
+            native = {
+                raw_reference(record.id, reading)
+                for capture in record.acquisition.captures
+                for reading in capture.readings
+                if reading.clock_domain_id == record.clock_domain_id
+                and phase.started_ns <= reading.t0_ns <= reading.t1_ns <= phase.ended_ns
+                and any(
+                    cap.id == reading.capability_id and cap.scope == metric.scope
+                    for cap in capture.capabilities
+                )
+            }
+            return leaves <= native
+        # Un événement non temporel doit être attesté comme émission directe
+        # de la phase. Les alias numériques d'un compteur global sont exclus.
+        return (
+            entry.get("mode") == "direct_event"
+            and all(
+                leaf.kind == "phase_event" and leaf.phase_id == phase.id
+                for leaf in leaves
+            )
+            and metric.quantity not in ("energy", "cpu_time")
+        )
+    return False
+
+
 def conversion_costs(
     run: ProtocolRun, *, resources: tuple[PhaseCost, ...] = ()
 ) -> ConversionCosts:
@@ -85,7 +161,6 @@ def conversion_costs(
         attributed = (
             phase is not None
             and ref.run_id == record.id
-            and ref.kind == "phase_attribution"
             and metric.run_ids == (record.id,)
         )
         if (
@@ -105,16 +180,14 @@ def conversion_costs(
             )
         ):
             raise ValueError("Fenêtre de coût hors de sa phase de conversion")
-        keys = (
-            metric.id,
-            *(
-                item.id
-                for item in metric.references
-                if item.kind in ("raw", "protocol_evidence")
-            ),
+        keys = tuple(
+            (item.kind, item.id, item.run_id, item.capability_id)
+            for item in metric.cost_sources
         )
         if any(key in claimed and claimed[key] != phase.id for key in keys):
             raise ValueError("Même preuve de coût attribuée à plusieurs phases")
+        if not _attributed(cost, phase, observed, record):
+            raise ValueError("Attribution du coût non démontrée pour la phase")
         claimed.update(dict.fromkeys(keys, phase.id))
         if metric.quantity in by_phase.setdefault(phase.key, {}):
             raise ValueError("Grandeur dupliquée dans un vecteur de conversion")

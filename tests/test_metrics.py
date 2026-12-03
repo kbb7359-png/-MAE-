@@ -6,7 +6,8 @@ from fractions import Fraction
 import pytest
 
 from mae.acquisition import AcquisitionReport, InstrumentCapture
-from mae.experiment import CheckOutcome, CheckResult, VersionedRef
+from mae.experiment import CheckOutcome, RunExecution, RunOutcome
+from mae.experiment.contracts import OperationResult
 from mae.experiments import Profile, Protocol, ProtocolSuite
 from mae.instruments.contracts import (
     Batch,
@@ -38,7 +39,7 @@ from mae.metrics import f03_transformation as transform
 from mae.metrics import f04_conversion as conversion
 from mae.metrics import f05_optimization as search
 from mae.metrics import f06_energy as energy
-from mae.metrics.model import recorded_metric, result
+from mae.metrics.model import recorded_metric, result, upstream
 from mae.models import (
     DetectionStatus,
     EnvironmentProfile,
@@ -224,23 +225,128 @@ def test_f02_rejects_resets_segments_directions_and_marks_partial():
     assert volume.value == 7 and volume.coverage.kind == CoverageKind.PARTIAL
 
 
+def test_f02_physical_qualification_is_bound_to_native_interface():
+    scope = Scope(ScopeKind.INTERFACE, "port-1")
+    native = series([7, 9], quantity="rx_bytes", kind=DatumKind.COUNTER, scope=scope)
+    capability = native.capability
+    spec = Reference(
+        "native_transfer_definition",
+        "octets reçus au niveau physique",
+        native.run_id,
+        capability_id=capability.id,
+    )
+    evidence = transfer.PhysicalTransferEvidence(
+        spec,
+        capability.native_definition,
+        capability.native_unit,
+        "port-1",
+        "rx",
+        capability.instrument.id,
+        capability.instrument.version,
+        "wire_octets",
+    )
+    boundary = transfer.TransferBoundary("port-1", "rx", "physical", evidence)
+    metric, _ = transfer.transfer_counter(native, boundary)
+    assert (
+        metric.value == 2
+        and metric.quantity == "physical_transfer"
+        and spec in metric.references
+    )
+    for bad in (
+        Reference("note", "generic"),
+        replace(evidence, interface="foreign"),
+        replace(evidence, direction="tx"),
+        replace(evidence, native_definition="octets de copie"),
+        replace(evidence, layer="os_accounted"),
+        replace(evidence, specification=replace(spec, run_id="another")),
+        replace(evidence, specification=replace(spec, capability_id="another")),
+    ):
+        rejected, _ = transfer.transfer_counter(native, replace(boundary, evidence=bad))
+        assert rejected.value is None and "physique" in rejected.reason
+
+
+def counted(native, event, **changes):
+    window = Window(
+        native.readings[0].clock_domain_id,
+        native.readings[0].t0_ns,
+        native.readings[-1].t0_ns,
+    )
+    evidence = transform.CountingEvidence(
+        Reference(
+            "native_event_definition",
+            f"description-{event}",
+            native.run_id,
+            capability_id=native.capability.id,
+        ),
+        native.capability.native_definition,
+        event,
+        "same-counting-group",
+        "user_and_kernel",
+        window,
+        window.duration_ns,
+        window.duration_ns,
+    )
+    return transform.event_count(native, counting=replace(evidence, **changes))
+
+
 def test_f03_cpu_can_exceed_elapsed_and_ipc_requires_compatible_events():
     kwargs = dict(unit="ns", kind=DatumKind.COUNTER)
-    user = transform.event_count(series([0, 2 * S], quantity="cpu_user_time", **kwargs))
-    system = transform.event_count(
-        series([0, 3 * S], quantity="cpu_system_time", **kwargs)
+    user = counted(series([0, 2 * S], quantity="cpu_user_time", **kwargs), "cpu_user")
+    system = counted(
+        series([0, 3 * S], quantity="cpu_system_time", **kwargs), "cpu_system"
     )
     total = transform.cpu_total(user, system)
     assert total.value == 5 and total.coverage.duration_ns == S
-    ticks = transform.event_count(
-        series([0, 2], unit="cycles", quantity="cycles", kind=DatumKind.COUNTER)
+    cycle_series = series(
+        [0, 2], unit="cycles", quantity="cycles", kind=DatumKind.COUNTER
     )
-    instructions = transform.event_count(
-        series(
-            [0, 7], unit="instructions", quantity="instructions", kind=DatumKind.COUNTER
-        )
+    instruction_series = series(
+        [0, 7], unit="instructions", quantity="instructions", kind=DatumKind.COUNTER
     )
+    ticks = counted(cycle_series, "core_cycles_unhalted")
+    instructions = counted(instruction_series, "instructions_retired")
     assert transform.ipc(instructions, ticks).value == Decimal("3.5")
+    assert transform.ipc(transform.event_count(instruction_series), ticks).value is None
+    assert (
+        transform.ipc(counted(instruction_series, "decoded_instructions"), ticks).value
+        is None
+    )
+    assert (
+        transform.ipc(
+            counted(
+                instruction_series, "instructions_retired", privilege_scope="kernel"
+            ),
+            ticks,
+        ).value
+        is None
+    )
+    assert (
+        transform.ipc(
+            counted(instruction_series, "instructions_retired", group="foreign"), ticks
+        ).value
+        is None
+    )
+    assert (
+        counted(instruction_series, "instructions_retired", running_ns=S // 2).value
+        is None
+    )
+    assert (
+        counted(
+            instruction_series,
+            "instructions_retired",
+            native_definition="another counter",
+        ).value
+        is None
+    )
+    assert (
+        transform.cpu_total(
+            user,
+            counted(
+                series([0, 3 * S], quantity="cpu_system_time", **kwargs), "other_event"
+            ),
+        ).value
+        is None
+    )
     wrong_clock = transform.event_count(
         series(
             [0, 2],
@@ -316,14 +422,64 @@ def test_f06_wrap_requires_single_bounded_increment_and_compatible_clock():
         native_range=(0, 999),
     )
     proof_ref = Reference(
-        "instrument_documentation", "proof", "run", capability_id=source.capability.id
+        "counter_continuity", "proof", "run", capability_id=source.capability.id
     )
-    proof = CounterContinuity(proof_ref, 1000, 99)
+    specification = Reference(
+        "counter_specification",
+        "native-specification",
+        capability_id=source.capability.id,
+    )
+    proof = CounterContinuity(
+        proof_ref,
+        1000,
+        99,
+        Window("clock", 0, S),
+        "segment",
+        (0, 1),
+        1,
+        99,
+        specification,
+    )
     corrected = energy.energy_counter(source, continuity=proof)
     assert corrected.value == Decimal(
         "0.00008"
     ) and corrected.trace.exact_value == Fraction(1, 12500)
     assert proof_ref in corrected.references
+    assert (
+        energy.energy_counter(
+            source, continuity=CounterContinuity(Reference("note", "any"), 1000, 99)
+        ).value
+        is None
+    )
+    assert (
+        energy.energy_counter(
+            source, continuity=replace(proof, window=Window("clock", 0, 2 * S))
+        ).value
+        is None
+    )
+    assert (
+        energy.energy_counter(
+            source, continuity=replace(proof, segment_id="foreign")
+        ).value
+        is None
+    )
+    assert (
+        energy.energy_counter(
+            source, continuity=replace(proof, wrap_sequence=None)
+        ).value
+        is None
+    )
+    assert (
+        energy.energy_counter(source, continuity=replace(proof, module=1024)).value
+        is None
+    )
+    assert (
+        energy.energy_counter(
+            source,
+            continuity=replace(proof, evidence=replace(proof_ref, run_id="foreign")),
+        ).value
+        is None
+    )
     for bad in (
         None,
         replace(proof, maximum_increment=1000),
@@ -362,7 +518,11 @@ def test_f06_real_global_is_unavailable_and_estimates_stay_estimated():
     assert energy.whole_machine_energy(simulated) == simulated and simulated.value == 3
     real = series([2, 4], unit="W", quantity="power", scope=MACHINE, origin=Origin.REAL)
     unavailable = energy.integrate_power(real, max_gap_ns=S)
-    assert unavailable.value is None and unavailable.provenance == "real"
+    assert unavailable.value is None and unavailable.provenance is None
+    assert any(
+        item.origins == (Origin.REAL,) and not item.used
+        for item in unavailable.trace.inputs
+    )
     coverage = Coverage(CoverageKind.COMPLETE, (Window("clock", 0, S),))
     estimate = observed(
         1,
@@ -411,56 +571,223 @@ def test_series_integrals_exclude_invalid_diagnostics_and_clock_overlap():
     )
 
 
-def costs(
-    search_value,
-    initial,
-    optimized,
-    *,
-    quantity="elapsed_time",
-    unit="s",
-    origin=Origin.SYNTHETIC,
-):
-    return tuple(
-        recorded_metric(
-            Category.SEARCH,
-            quantity,
-            quantity,
-            unit,
-            observed(
-                value,
-                unit,
-                key,
-                run=key,
-                origin=origin,
-                coverage=Coverage(CoverageKind.COMPLETE, (Window(key, 0, S),)),
-            ),
+def test_f01_and_f06_mark_only_contributing_points_and_record_rejected_intervals():
+    pattern = [20, 40, 100]
+    source = series(pattern, times=[0, S, 7 * S])
+    partial = storage.occupancy(source, max_gap_ns=S)[0]
+    assert partial.value == 30
+    assert {
+        item.value
+        for item in partial.trace.inputs
+        if item.role == "lecture" and item.used
+    } == {20, 40}
+    assert any(item.value == 100 and not item.used for item in partial.trace.inputs)
+    assert (
+        sum(item.role == "intervalle_admissible" for item in partial.trace.inputs) == 1
+    )
+    assert sum(item.role == "intervalle_rejeté" for item in partial.trace.inputs) == 1
+    maximum = storage.sampled_maximum(replace(source, requested=Window("clock", 0, S)))
+    assert maximum.value == 40 and any(
+        item.value == 100 and not item.used for item in maximum.trace.inputs
+    )
+    native = series(
+        pattern, quantity="power", unit="W", scope=COMPONENT, times=[0, S, 7 * S]
+    )
+    joules = energy.integrate_power(native, max_gap_ns=S)
+    assert joules.value == 30 and joules.coverage.kind == CoverageKind.PARTIAL
+    assert any(item.value == 40 and item.used for item in joules.trace.inputs)
+    assert any(item.value == 100 and not item.used for item in joules.trace.inputs)
+
+
+def test_metric_rejects_contradictory_values_domains_identities_and_dependencies():
+    valid = recorded_metric(
+        Category.STORAGE, "rss", "octets", "B", observed(2**90, "B"), PROCESS
+    )
+    assert valid.value == valid.trace.exact_value == 2**90
+    for changed in (0, Decimal(2**90), float(2**90), None):
+        with pytest.raises(ValueError):
+            replace(valid, value=changed)
+    with pytest.raises(ValueError, match="Identité"):
+        replace(valid, id="metric-foreign")
+    with pytest.raises(ValueError, match="Identité"):
+        replace(valid.trace, exact_value=Fraction(21))
+    with pytest.raises(ValueError, match="Dépendance"):
+        replace(upstream(valid, "coût"), dependency=None)
+    with pytest.raises(ValueError, match="négative"):
+        result(
+            Category.ENERGY,
+            "energy",
+            "énergie",
+            "J",
+            COMPONENT,
+            method="test",
+            formula="-1",
+            value=-1,
+        )
+    with pytest.raises(ValueError, match="entière"):
+        result(
+            Category.TRANSFORMATION,
+            "cycles",
+            "cycles",
+            "cycles",
             PROCESS,
+            method="test",
+            formula="x",
+            value=Fraction(1, 2),
         )
-        if value is not None
-        else recorded_metric(Category.SEARCH, quantity, quantity, unit, None, PROCESS)
-        for key, value in (
-            ("research", search_value),
-            ("initial", initial),
-            ("retest", optimized),
-        )
+    rounded = result(
+        Category.ENERGY,
+        "energy",
+        "énergie",
+        "J",
+        COMPONENT,
+        method="test",
+        formula="1/3",
+        value=Fraction(1, 3),
     )
+    assert rounded.value == Decimal("0.3333333333333333333333333333333333")
+    assert rounded.trace.exact_value == Fraction(1, 3)
 
 
-def eligible():
-    version = VersionedRef("typed", "1")
-    passed = CheckResult(version, CheckOutcome.PASSED)
-    return search.ComparisonEvidence(
-        passed,
-        passed,
-        Reference("run", "initial"),
-        Reference("run", "retest"),
-        Reference("comparison", "reference-conditions"),
-        Reference("stability", "repeats"),
+def _timed(source, label, start, duration):
+    record = source.record
+    ids = {phase.id: f"{label}:{phase.key}" for phase in record.phases}
+    phases = tuple(
+        replace(
+            phase,
+            id=ids[phase.id],
+            run_id=label,
+            parent_id=ids.get(phase.parent_id),
+            started_ns=start,
+            ended_ns=start + duration,
+        )
+        for phase in record.phases
     )
+    values = tuple(
+        replace(item, phase_id=ids[item.phase_id]) for item in record.results
+    )
+    record = replace(
+        record,
+        id=label,
+        clock_domain_id="campaign-clock",
+        started_ns=start,
+        ended_ns=start + duration,
+        phases=phases,
+        results=values,
+    )
+    return replace(source, execution=RunExecution(record, None))
+
+
+@pytest.fixture
+def copy_campaign(suite, environment, monkeypatch):
+    from mae.experiments.workloads import Work
+
+    copy = Work.copy_file
+
+    def timed_copy(self, ctx, src, dst, size):
+        copy(self, ctx, src, dst, size)
+        for _ in range(size.bit_length() * 20):
+            self.clock()
+
+    monkeypatch.setattr(Work, "copy_file", timed_copy)
+    study = suite.search(environment)
+    assert (
+        study.candidate_for_retest
+        and len(study.reference_runs) == len(study.retest_runs) == 1
+    )
+    return study
+
+
+def compensation_case(study, research, initial, optimized):
+    # Scénario numérique synthétique. Tous les marqueurs sont posés dans la
+    # même horloge contrôlée pour vérifier les relations d'indépendance.
+    attempts = tuple(
+        _timed(run, f"search-{i}", 0, 0) for i, run in enumerate(study.search_runs)
+    )
+    groups = tuple(
+        replace(
+            item,
+            runs=tuple(
+                run
+                for run in attempts
+                if run.record.attempt.candidate_id == item.candidate_id
+            ),
+        )
+        for item in study.candidates
+    )
+    ref = study.reference_runs[0]
+    retest = study.retest_runs[0]
+    end = research * S
+    reference = tuple(
+        _timed(ref, f"reference-{i}", end + i * initial * S, initial * S)
+        for i in range(2)
+    )
+    retested = tuple(
+        _timed(
+            retest,
+            f"retest-{i}",
+            end + (2 * initial + i * optimized) * S,
+            optimized * S,
+        )
+        for i in range(2)
+    )
+
+    def pilots(runs):
+        config = replace(
+            runs[0].config, repetition=replace(runs[0].config.repetition, pilots=2)
+        )
+        return tuple(
+            replace(
+                run,
+                config=config,
+                execution=RunExecution(
+                    replace(
+                        run.record,
+                        attempt=replace(
+                            run.record.attempt, config_id=config.id, index=index
+                        ),
+                    ),
+                    None,
+                ),
+            )
+            for index, run in enumerate(runs)
+        )
+
+    reference, retested = pilots(reference), pilots(retested)
+    campaign = _timed(ref, "entire-research-period", 0, end).record
+    marker = replace(campaign.phases[0], key="research_campaign")
+    campaign = replace(
+        campaign,
+        phases=(marker, *campaign.phases[1:]),
+        results=(
+            OperationResult(
+                marker.id,
+                {"search_attempt_ids": tuple(run.record.id for run in attempts)},
+            ),
+        ),
+    )
+    refs = tuple(transform.elapsed(run.record) for run in reference)
+    optimized_costs = tuple(transform.elapsed(run.record) for run in retested)
+    evidence = search.ComparisonEvidence(
+        replace(
+            study,
+            search_runs=attempts,
+            candidates=groups,
+            reference_runs=reference,
+            retest_runs=retested,
+        ),
+        campaign,
+        search.StabilityEvidence(
+            Reference("stability_assessment", "repeat-fixture", campaign.id),
+            refs,
+            optimized_costs,
+        ),
+    )
+    return (transform.elapsed(campaign), refs[0], optimized_costs[0]), evidence
 
 
 @pytest.mark.parametrize(
-    "cost, economy, compensated, strict",
+    "cost,economy,compensated,strict",
     [
         (100, 10, 10, 11),
         (105, 10, 11, 11),
@@ -471,24 +798,31 @@ def eligible():
     ],
 )
 def test_f05_exact_integer_thresholds_and_boundary_cases(
-    cost, economy, compensated, strict
+    copy_campaign, cost, economy, compensated, strict
 ):
+    bundle, proof = compensation_case(copy_campaign, cost, 2 * economy, economy)
     with localcontext() as context:
         context.prec = 7
-        outcome = search.compensation(*costs(cost, 2 * economy, economy), eligible())
+        outcome = search.compensation(*bundle, proof)
     assert outcome.savings.value == economy
-    assert (
-        outcome.compensation_runs.value == compensated
-        and outcome.strict_gain_runs.value == strict
+    assert (outcome.compensation_runs.value, outcome.strict_gain_runs.value) == (
+        compensated,
+        strict,
     )
     assert outcome.savings.id in {
         ref.id for ref in outcome.compensation_runs.references
     }
+    assert {run.record.id for run in proof.study.search_runs} <= set(
+        outcome.strict_gain_runs.run_ids
+    )
 
 
 @pytest.mark.parametrize("initial, optimized", [(10, 10), (10, 12)])
-def test_f05_keeps_nonpositive_savings_but_has_no_threshold(initial, optimized):
-    outcome = search.compensation(*costs(100, initial, optimized), eligible())
+def test_f05_keeps_nonpositive_savings_but_has_no_threshold(
+    copy_campaign, initial, optimized
+):
+    bundle, evidence = compensation_case(copy_campaign, 100, initial, optimized)
+    outcome = search.compensation(*bundle, evidence)
     assert outcome.savings.value == initial - optimized
     assert (
         outcome.compensation_runs.value is None
@@ -496,45 +830,123 @@ def test_f05_keeps_nonpositive_savings_but_has_no_threshold(initial, optimized):
     )
 
 
-def test_f05_requires_compatible_additive_costs_equivalence_stability_and_retest():
-    bundle = costs(100, 20, 10)
-    assert (
-        search.compensation(*bundle).compensation_runs.reason
-        == "équivalence_non_établie"
+def test_f05_requires_compatible_additive_costs_equivalence_stability_and_retest(
+    copy_campaign,
+):
+    bundle, evidence = compensation_case(copy_campaign, 100, 20, 10)
+    assert search.compensation(*bundle).savings.value is None
+    other = result(
+        Category.SEARCH,
+        bundle[2].quantity,
+        "Définition scientifique distincte",
+        "s",
+        SOFTWARE,
+        method=bundle[2].trace.method,
+        formula=bundle[2].trace.formula,
+        value=10,
+        inputs=bundle[2].trace.inputs,
+        coverage=bundle[2].coverage,
     )
+    assert (
+        search.compensation(bundle[0], bundle[1], other, evidence).savings.reason
+        == "coûts_incompatibles"
+    )
+    for stability in (
+        None,
+        replace(evidence.stability, assessment=Reference("note", "generic")),
+        replace(evidence.stability, reference_costs=evidence.stability.optimized_costs),
+    ):
+        assert (
+            search.compensation(
+                *bundle, replace(evidence, stability=stability)
+            ).savings.value
+            is None
+        )
+    study = evidence.study
+    wrong = study.retest_runs[0]
     failed = replace(
-        eligible(),
-        optimized_equivalence=CheckResult(
-            VersionedRef("typed", "1"), CheckOutcome.FAILED
+        wrong,
+        execution=RunExecution(
+            replace(
+                wrong.record,
+                equivalence=replace(
+                    wrong.record.equivalence, outcome=CheckOutcome.FAILED
+                ),
+            ),
+            None,
         ),
     )
-    assert search.compensation(*bundle, failed).savings.value is None
+    bad = replace(
+        evidence, study=replace(study, retest_runs=(failed, study.retest_runs[1]))
+    )
+    assert search.compensation(*bundle, bad).savings.reason == "équivalence_non_établie"
+    reused = replace(evidence, study=replace(study, retest_runs=study.reference_runs))
     assert (
-        search.compensation(*bundle, replace(eligible(), stability=None)).savings.value
-        is None
+        search.compensation(*bundle, reused).savings.reason
+        == "retest_indépendant_non_établi"
     )
     assert (
         search.compensation(
-            *bundle,
-            replace(eligible(), independent_retest_run=Reference("run", "initial")),
+            *bundle, replace(evidence, research_period=study.search_runs[0].record)
         ).savings.value
         is None
     )
+    missing = recorded_metric(
+        Category.SEARCH, "elapsed_time", "absent", "s", None, SOFTWARE
+    )
     assert (
-        search.compensation(*costs(None, 20, 10), eligible()).savings.reason
+        search.compensation(missing, *bundle[1:], evidence).savings.reason
         == "coût_absent"
     )
+    peak = recorded_metric(
+        Category.STORAGE,
+        "rss_sampled_maximum",
+        "peak",
+        "B",
+        observed(100, "B"),
+        PROCESS,
+    )
+    assert (
+        search.compensation(peak, peak, peak, evidence).savings.reason
+        == "coût_non_additif"
+    )
+
+
+def test_f05_incomplete_search_exposes_partial_attempt_cost_but_no_threshold(
+    copy_campaign,
+):
+    bundle, evidence = compensation_case(copy_campaign, 100, 20, 10)
+    study = replace(evidence.study, search_runs=evidence.study.search_runs[:-1])
+    inventory = search.search_inventory(study)
+    partial = search.search_duration(inventory)
+    assert partial.value == 0 and partial.coverage.kind == CoverageKind.PARTIAL
+    assert any("incomplet" in text for text in partial.limits)
     assert (
         search.compensation(
-            *costs(100, 20, 10, quantity="rss_sampled_maximum", unit="B"), eligible()
-        ).savings.reason
-        == "coût_non_additif"
+            *bundle, replace(evidence, study=study)
+        ).compensation_runs.reason
+        == "couverture_recherche_insuffisante"
+    )
+    assert (
+        search.compensation(partial, *bundle[1:], evidence).compensation_runs.value
+        is None
+    )
+    missing_coverage = result(
+        Category.SEARCH,
+        bundle[0].quantity,
+        bundle[0].definition,
+        "s",
+        SOFTWARE,
+        method=bundle[0].trace.method,
+        formula=bundle[0].trace.formula,
+        inputs=bundle[0].trace.inputs,
+        value=100,
     )
     assert (
         search.compensation(
-            bundle[0], bundle[1], replace(bundle[2], scope=COMPONENT), eligible()
-        ).savings.reason
-        == "coûts_incompatibles"
+            missing_coverage, *bundle[1:], evidence
+        ).compensation_runs.value
+        is None
     )
 
 
@@ -645,39 +1057,202 @@ def test_f04_refuses_implicit_attribution_and_double_counting(suite, environment
         next(p for p in run.record.phases if p.key == key)
         for key in ("to_csv", "from_csv")
     )
-    evidence = observed(2, "J", "same-total", run=run.record.id, scope=COMPONENT)
-    cost = energy.estimated_energy(
+    evidence = observed(2, "J", "whole-run-total", run=run.record.id, scope=COMPONENT)
+    energy_cost = energy.estimated_energy(
         replace(
-            evidence,
-            estimated=True,
-            method="partition explicitée",
-            hypotheses=("Domaine dédié",),
+            evidence, estimated=True, method="modèle", hypotheses=("Domaine dédié",)
         ),
         "énergie du composant",
     )
-    a = conversion.PhaseCost(
-        cost, Reference("phase_attribution", "a", run.record.id, forward.id)
-    )
-    b = conversion.PhaseCost(
-        cost, Reference("phase_attribution", "b", run.record.id, reverse.id)
-    )
-    assert (
-        next(
-            item
-            for item in conversion.conversion_costs(run, resources=(a,)).forward
-            if item.quantity == "energy"
-        ).status
-        == Status.ESTIMATED
-    )
-    with pytest.raises(ValueError, match="plusieurs phases"):
-        conversion.conversion_costs(run, resources=(a, b))
     with pytest.raises(ValueError, match="Attribution"):
         conversion.conversion_costs(
             run,
             resources=(
-                replace(a, attribution=Reference("run", run.record.id, run.record.id)),
+                conversion.PhaseCost(
+                    energy_cost,
+                    Reference("phase_attribution", "loose", run.record.id, forward.id),
+                ),
             ),
         )
+
+    def measured(key, phase):
+        index, item = next(
+            (i, item) for i, item in enumerate(run.evidence) if item.kind == key
+        )
+        ref = Reference(
+            "protocol_evidence",
+            f"{run.record.id}:evidence:{index}",
+            run.record.id,
+            phase.id,
+        )
+        value = RecordedValue(
+            item.details["bytes"], "B", phase.scope, ref, run.record.origin
+        )
+        return recorded_metric(
+            Category.MOVEMENT,
+            "logical_transfer",
+            "octets émis",
+            "B",
+            value,
+            phase.scope,
+        ), ref
+
+    direct, forward_ref = measured("csv_output", forward)
+    reverse_metric, reverse_ref = measured("json_output", reverse)
+    good = conversion.conversion_costs(
+        run,
+        resources=(
+            conversion.PhaseCost(direct, forward_ref),
+            conversion.PhaseCost(reverse_metric, reverse_ref),
+        ),
+    )
+    assert any(
+        item.quantity == "logical_transfer" and item.value == direct.value
+        for item in good.forward
+    )
+    assert any(
+        item.quantity == "logical_transfer" and item.value == reverse_metric.value
+        for item in good.reverse
+    )
+
+    def derived(metric, method):
+        # Une référence descriptive commune n'entre pas dans les feuilles de coût.
+        from mae.metrics import TraceInput
+
+        return result(
+            Category.MOVEMENT,
+            "logical_transfer",
+            "octets émis",
+            "B",
+            metric.scope,
+            method=method,
+            formula="x",
+            inputs=(
+                upstream(metric, "coût"),
+                TraceInput(
+                    "description",
+                    "1",
+                    "profil commun",
+                    reference=Reference("protocol_evidence", "metadata"),
+                ),
+            ),
+            value=metric.trace.exact_value,
+        )
+
+    a = conversion.PhaseCost(derived(direct, "first intermediary"), forward_ref)
+    b = conversion.PhaseCost(
+        derived(derived(direct, "second intermediary"), "third intermediary"),
+        reverse_ref,
+    )
+    with pytest.raises(ValueError, match="plusieurs phases"):
+        conversion.conversion_costs(run, resources=(a, b))
+    conversion.conversion_costs(
+        run,
+        resources=(
+            a,
+            conversion.PhaseCost(derived(reverse_metric, "distinct"), reverse_ref),
+        ),
+    )
+    with pytest.raises(ValueError, match="plusieurs phases"):
+        conversion.conversion_costs(
+            run,
+            resources=(
+                conversion.PhaseCost(direct, forward_ref),
+                conversion.PhaseCost(direct, reverse_ref),
+            ),
+        )
+
+
+def test_f04_allows_non_temporal_direct_phase_event_with_sealed_witness(
+    suite, environment
+):
+    run = suite.run(suite.configurations(Protocol.CONVERSION)["8"], environment)
+    phase = next(p for p in run.record.phases if p.key == "to_csv")
+    observed_event = Reference(
+        "phase_event", "emitted-operations", run.record.id, phase.id
+    )
+    value = RecordedValue(
+        4, "operations", phase.scope, observed_event, run.record.origin
+    )
+    metric = transform.operations(value, phase.scope, "Émissions observées")
+    attribution = Reference("phase_result", phase.id, run.record.id, phase.id)
+    with pytest.raises(ValueError, match="non démontrée"):
+        conversion.conversion_costs(
+            run, resources=(conversion.PhaseCost(metric, attribution),)
+        )
+    witness = OperationResult(
+        phase.id,
+        {
+            "cost_attributions": (
+                {
+                    "metric_id": metric.id,
+                    "sources": (observed_event.id,),
+                    "mode": "direct_event",
+                },
+            )
+        },
+    )
+    record = replace(run.record, results=(*run.record.results, witness))
+    linked = replace(run, execution=RunExecution(record, None))
+    costs = conversion.conversion_costs(
+        linked, resources=(conversion.PhaseCost(metric, attribution),)
+    )
+    assert (
+        next(
+            item for item in costs.forward if item.quantity == "algorithmic_operations"
+        ).value
+        == 4
+    )
+
+
+def test_f04_checks_temporal_cost_against_accepted_native_readings(suite, environment):
+    run = suite.run(suite.configurations(Protocol.CONVERSION)["8"], environment)
+    phase = next(p for p in run.record.phases if p.key == "to_csv")
+    native = series(
+        [2, 5],
+        unit="J",
+        quantity="energy",
+        kind=DatumKind.COUNTER,
+        scope=COMPONENT,
+        run=run.record.id,
+        domain=run.record.clock_domain_id,
+        times=[phase.started_ns, phase.ended_ns],
+    )
+    metric = energy.energy_counter(native)
+    capture = InstrumentCapture(
+        native.capability.instrument.id,
+        (native.capability,),
+        None,
+        native.readings,
+        (),
+        (),
+        (),
+        True,
+    )
+    report = AcquisitionReport(run.record.id, Origin.SYNTHETIC, (capture,), True, False)
+    witness = OperationResult(
+        phase.id,
+        {
+            "cost_attributions": (
+                {
+                    "metric_id": metric.id,
+                    "sources": tuple(sorted(leaf.id for leaf in metric.cost_sources)),
+                    "mode": "window",
+                },
+            )
+        },
+    )
+    ref = Reference("phase_result", phase.id, run.record.id, phase.id)
+    cost = conversion.PhaseCost(metric, ref)
+    record = replace(run.record, results=(*run.record.results, witness))
+    incomplete = replace(run, execution=RunExecution(record, None))
+    with pytest.raises(ValueError, match="non démontrée"):
+        conversion.conversion_costs(incomplete, resources=(cost,))
+    linked = replace(
+        run, execution=RunExecution(replace(record, acquisition=report), None)
+    )
+    vector = conversion.conversion_costs(linked, resources=(cost,)).forward
+    assert next(item for item in vector if item.quantity == "energy").value == 3
 
 
 def test_f05_inventory_keeps_search_separate_and_rejects_duplicate_attempts(
@@ -694,6 +1269,45 @@ def test_f05_inventory_keeps_search_separate_and_rejects_duplicate_attempts(
         ).value
         is None
     )
+
+
+def test_f05_counts_failed_attempts_and_rejects_overlapping_or_unlinked_campaigns(
+    copy_campaign,
+):
+    bundle, proof = compensation_case(copy_campaign, 100, 20, 10)
+    unlinked = replace(
+        proof, research_period=replace(proof.research_period, results=())
+    )
+    assert search.compensation(*bundle, unlinked).compensation_runs.value is None
+    study = proof.study
+    first, second, *remaining = study.search_runs
+    failed = _timed(first, first.record.id, 0, 10 * S)
+    failed = replace(
+        failed,
+        execution=RunExecution(
+            replace(failed.record, outcome=RunOutcome.FAILED, reason="fixture"), None
+        ),
+    )
+    later = tuple(_timed(run, run.record.id, 10 * S, 0) for run in (second, *remaining))
+    attempts = (failed, *later)
+    groups = tuple(
+        replace(
+            group,
+            runs=tuple(
+                run
+                for run in attempts
+                if run.record.attempt.candidate_id == group.candidate_id
+            ),
+        )
+        for group in study.candidates
+    )
+    measured = replace(study, search_runs=attempts, candidates=groups)
+    inventory = search.search_inventory(measured)
+    assert failed.record.attempt.candidate_id in inventory.failed
+    assert search.search_duration(inventory).value == 10
+    rec = _timed(later[0], later[0].record.id, S, 10 * S)
+    overlaps = replace(measured, search_runs=(failed, rec, *later[1:]))
+    assert search.search_duration(search.search_inventory(overlaps)).value is None
 
 
 def test_not_applicable_has_an_explicit_reason():

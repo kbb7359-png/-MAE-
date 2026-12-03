@@ -30,11 +30,24 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
+class PhysicalTransferEvidence:
+    specification: Reference
+    native_definition: str
+    native_unit: str
+    interface: str
+    direction: str
+    instrument_id: str
+    instrument_version: str
+    # Seul le compteur d'octets au niveau physique qualifie cette mesure.
+    layer: str
+
+
+@dataclass(frozen=True, slots=True)
 class TransferBoundary:
     interface: str
     direction: str
     accounting: str
-    evidence: Reference | None = None
+    evidence: PhysicalTransferEvidence | Reference | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -52,6 +65,12 @@ def transfer_counter(
     continuity: CounterContinuity | None = None,
 ) -> tuple[MetricResult, MetricResult]:
     capability = series.capability
+    evidence = boundary.evidence
+    reference = (
+        evidence.specification
+        if isinstance(evidence, PhysicalTransferEvidence)
+        else evidence
+    )
     reason, amount = None, None
     coverage = Coverage(requested=series.requested)
     try:
@@ -61,11 +80,29 @@ def transfer_counter(
             f"{boundary.direction}_bytes",
         ):
             raise ValueError("Compteur de transfert incompatible avec la direction")
-        if boundary.accounting == "physical" and boundary.evidence is None:
-            raise ValueError("Preuve du périmètre physique absente")
-        if boundary.evidence is not None and (
-            boundary.evidence.run_id not in (None, series.run_id)
-            or boundary.evidence.capability_id not in (None, capability.id)
+        if boundary.accounting == "physical" and (
+            not isinstance(evidence, PhysicalTransferEvidence)
+            or reference.kind != "native_transfer_definition"
+            or reference.run_id != series.run_id
+            or reference.capability_id != capability.id
+            or reference.phase_id is not None
+            or evidence.layer
+            != (
+                "wire_octets" if boundary.direction in ("rx", "tx") else "medium_octets"
+            )
+            or (evidence.interface, evidence.direction)
+            != (boundary.interface, boundary.direction)
+            or (evidence.native_definition, evidence.native_unit)
+            != (capability.native_definition, capability.native_unit)
+            or (evidence.instrument_id, evidence.instrument_version)
+            != (capability.instrument.id, capability.instrument.version)
+            or capability.scope != Scope(ScopeKind.INTERFACE, boundary.interface)
+            or capability.quantity != f"{boundary.direction}_bytes"
+        ):
+            raise ValueError("Preuve du périmètre physique absente ou incompatible")
+        if reference is not None and (
+            reference.run_id not in (None, series.run_id)
+            or reference.capability_id not in (None, capability.id)
         ):
             raise ValueError("Preuve d'interface étrangère au compteur")
         amount, coverage = delta(series, "B", continuity)
@@ -75,8 +112,14 @@ def transfer_counter(
     definition = (
         TraceInput("interface", "1", boundary.interface),
         TraceInput("direction", "1", boundary.direction),
-        TraceInput("volume", "1", boundary.accounting, reference=boundary.evidence),
+        TraceInput("volume", "1", boundary.accounting, reference=reference),
     )
+    if isinstance(evidence, PhysicalTransferEvidence):
+        definition += (
+            TraceInput(
+                "spécification_native", "1", repr(evidence), reference=reference
+            ),
+        )
     volume = result(
         Category.MOVEMENT,
         f"{boundary.accounting}_transfer",
@@ -88,7 +131,8 @@ def transfer_counter(
         value=amount,
         reason=reason,
         coverage=coverage,
-        inputs=counter_inputs(series, "B", continuity) + definition,
+        inputs=counter_inputs(series, "B", continuity, used=reason is None)
+        + definition,
         limits=("Chaque interface et chaque direction sont rapportées séparément.",),
     )
     duration = Fraction(coverage.duration_ns, NS_PER_SECOND)

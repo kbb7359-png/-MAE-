@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
@@ -85,16 +86,83 @@ def elapsed(
     )
 
 
-def event_count(series: Series) -> MetricResult:
+@dataclass(frozen=True, slots=True)
+class CountingEvidence:
+    specification: Reference
+    native_definition: str
+    event: str
+    group: str
+    privilege_scope: str
+    window: Window
+    enabled_ns: int
+    running_ns: int
+
+
+def _counting_inputs(
+    series: Series, evidence: CountingEvidence, coverage: Coverage
+) -> tuple[TraceInput, ...]:
+    cap = series.capability
+    ref = evidence.specification
+    if (
+        ref.kind != "native_event_definition"
+        or ref.run_id != series.run_id
+        or ref.capability_id != cap.id
+        or evidence.native_definition != cap.native_definition
+        or not evidence.group.strip()
+        or evidence.privilege_scope not in ("user", "kernel", "user_and_kernel")
+        or coverage.kind != CoverageKind.COMPLETE
+        or coverage.windows != (evidence.window,)
+        or type(evidence.enabled_ns) is not int
+        or type(evidence.running_ns) is not int
+        or not 0
+        < evidence.running_ns
+        == evidence.enabled_ns
+        == evidence.window.duration_ns
+    ):
+        raise ValueError("Définition native ou conditions de comptage incompatibles")
+    return (
+        TraceInput("événement_natif", "1", evidence.event, reference=ref),
+        TraceInput("groupe_de_comptage", "1", evidence.group, reference=ref),
+        TraceInput(
+            "instrument_de_comptage",
+            "1",
+            repr((cap.instrument.id, cap.instrument.version)),
+            reference=ref,
+        ),
+        TraceInput(
+            "privilèges_de_comptage", "1", evidence.privilege_scope, reference=ref
+        ),
+        TraceInput("temps_activé", "ns", evidence.enabled_ns, reference=ref),
+        TraceInput("temps_exécuté", "ns", evidence.running_ns, reference=ref),
+    )
+
+
+def event_count(
+    series: Series, *, counting: CountingEvidence | None = None
+) -> MetricResult:
     capability = series.capability
     if capability.quantity not in EVENTS:
         raise ValueError("Événement CPU ou matériel non reconnu")
     quantity, unit = EVENTS[capability.quantity]
     reason, value, coverage = None, None, Coverage(requested=series.requested)
+    conditions = ()
     try:
         value, coverage = delta(series, unit)
+        if counting is not None:
+            conditions = _counting_inputs(series, counting, coverage)
     except ValueError as error:
         reason = str(error)
+        value = None
+        if counting is not None:
+            conditions = (
+                TraceInput(
+                    "comptage_rejeté",
+                    "1",
+                    repr(counting),
+                    reference=counting.specification,
+                    used=False,
+                ),
+            )
     return result(
         CATEGORY,
         quantity,
@@ -103,7 +171,8 @@ def event_count(series: Series) -> MetricResult:
         capability.scope,
         method="delta_événement",
         formula="C_fin - C_début après normalisation",
-        inputs=series.inputs(unit),
+        inputs=series.inputs(unit, None if reason is None else frozenset())
+        + conditions,
         value=value,
         reason=reason,
         coverage=coverage,
@@ -125,12 +194,44 @@ def _aligned(left: MetricResult, right: MetricResult) -> bool:
     )
 
 
+def _counted_together(
+    left: MetricResult, right: MetricResult, left_event: str, right_event: str
+) -> bool:
+    fields = (
+        "groupe_de_comptage",
+        "instrument_de_comptage",
+        "privilèges_de_comptage",
+        "temps_activé",
+        "temps_exécuté",
+    )
+
+    def profile(metric: MetricResult) -> dict:
+        return {
+            item.role: item.value
+            for item in metric.trace.inputs
+            if item.used
+            and item.reference is not None
+            and item.reference.kind == "native_event_definition"
+        }
+
+    a, b = profile(left), profile(right)
+    return (
+        _aligned(left, right)
+        and a.get("événement_natif") == left_event
+        and b.get("événement_natif") == right_event
+        and all(key in a and a[key] == b.get(key) for key in fields)
+        and (
+            left_event != "cpu_user" or a["privilèges_de_comptage"] == "user_and_kernel"
+        )
+    )
+
+
 def cpu_total(user: MetricResult, system: MetricResult) -> MetricResult:
     admissible = (
         user.quantity == "cpu_user_time"
         and system.quantity == "cpu_system_time"
         and user.unit == system.unit == "s"
-        and _aligned(user, system)
+        and _counted_together(user, system, "cpu_user", "cpu_system")
         and user.value is not None
         and system.value is not None
     )
@@ -169,7 +270,9 @@ def ipc(instructions: MetricResult, cycles: MetricResult) -> MetricResult:
         and instructions.value is not None
         and cycles.value is not None
         and cycles.value > 0
-        and _aligned(instructions, cycles)
+        and _counted_together(
+            instructions, cycles, "instructions_retired", "core_cycles_unhalted"
+        )
     )
     return result(
         CATEGORY,

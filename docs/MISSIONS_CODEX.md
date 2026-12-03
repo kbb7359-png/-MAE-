@@ -76,6 +76,8 @@ D05 est soumise à revue indépendante. `mae.metrics` fournit les contrats `Metr
 
 Les résultats de tests établissent le comportement logiciel. L'avancement officiel reste à 75 %. F06 globale réelle demeure indisponible, le surcoût instrumental reste non caractérisé et aucune validation physique ou scientifique officielle n'est acquise. L'évaluation métrologique et l'export relèvent des missions suivantes.
 
+D05-R1 resserre la cohérence des résultats, le rattachement des preuves de comptage et de continuité, l'attribution des coûts aux phases et l'admissibilité des seuils F05. Les preuves indirectes restent traçables jusqu'aux observations contributrices. Les corrections restent soumises à un nouvel audit indépendant sur la PR nº 11. Voir [Admissibilité des preuves](METROLOGIE.md#admissibilité-des-preuves-après-d05-r1).
+
 ## D06 — Métrologie et validation
 
 Prérequis D05. Références METROLOGIE, VALIDATION, PROTOCOLES. Périmètre validation, metrics, tests. Formaliser incertitudes type A/B, covariance, couverture, règles de décision, équivalence et niveaux de preuve. Exécuter cas U01–U08 et VAL-01–VAL-12 selon applicabilité et dépendances ; reporter les cas export à D07. Critère : calculs vérifiés, indéterminé distinct de succès, seuils physiques proposés puis figés avant essais officiels ; aucune validation physique anticipée.

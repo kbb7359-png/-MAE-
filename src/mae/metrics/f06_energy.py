@@ -62,7 +62,7 @@ def energy_counter(
         value=value,
         coverage=coverage,
         reason=reason,
-        inputs=counter_inputs(series, "J", continuity),
+        inputs=counter_inputs(series, "J", continuity, used=reason is None),
         steps=(
             "Vérifier identité, horloge, segment et continuité.",
             "Appliquer le module documenté si admissible, puis exprimer en J.",
@@ -79,9 +79,10 @@ def integrate_power(series: Series, *, max_gap_ns: int) -> MetricResult:
         None,
         (),
     )
+    observations = series.inputs("W", frozenset())
     try:
         _validate_source(series, "power")
-        value, coverage, limits = integrate(series, "W", max_gap_ns)
+        value, coverage, limits, observations = integrate(series, "W", max_gap_ns)
         if value is None:
             reason = "aucun_intervalle_admissible"
     except ValueError as error:
@@ -97,7 +98,7 @@ def integrate_power(series: Series, *, max_gap_ns: int) -> MetricResult:
         value=value,
         coverage=coverage,
         reason=reason,
-        inputs=series.inputs("W") + (TraceInput("lacune_maximale", "ns", max_gap_ns),),
+        inputs=observations + (TraceInput("lacune_maximale", "ns", max_gap_ns),),
         hypotheses=(
             "Approximation trapézoïdale limitée aux paires adjacentes admissibles.",
             "Horodatage représenté par le milieu entier inférieur de t0 et t1.",

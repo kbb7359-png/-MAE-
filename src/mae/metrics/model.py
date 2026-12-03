@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from enum import StrEnum
 from fractions import Fraction
@@ -120,8 +120,14 @@ class Reference:
 
     def __post_init__(self) -> None:
         if (
-            not self.kind
-            or not self.id
+            any(
+                not isinstance(value, str) or not value.strip()
+                for value in (self.kind, self.id)
+            )
+            or any(
+                value is not None and (not isinstance(value, str) or not value.strip())
+                for value in (self.run_id, self.phase_id, self.capability_id)
+            )
             or (self.phase_id is not None and not self.run_id)
         ):
             raise ValueError("Référence incomplète")
@@ -135,6 +141,7 @@ class TraceInput:
     origins: tuple[Origin, ...] = ()
     reference: Reference | None = None
     used: bool = True
+    dependency: MetricResult | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if (
@@ -146,6 +153,17 @@ class TraceInput:
         if self.origins and self.reference is None:
             raise ValueError("Référence requise pour une observation")
         object.__setattr__(self, "origins", tuple(sorted(set(self.origins))))
+        if self.reference is not None and self.reference.kind == "metric":
+            metric = self.dependency
+            if (
+                metric is None
+                or self.reference != _metric_reference(metric)
+                or (self.unit, self.value, self.origins)
+                != (metric.unit, metric.trace.exact_value, metric.trace.provenance)
+            ):
+                raise ValueError("Dépendance métrique non résolue ou incohérente")
+        elif self.dependency is not None:
+            raise ValueError("Dépendance associée à une référence non métrique")
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,8 +181,8 @@ class CalculationTrace:
     reason: str | None
 
     def __post_init__(self) -> None:
-        for field in ("inputs", "hypotheses", "steps"):
-            object.__setattr__(self, field, tuple(getattr(self, field)))
+        for field_name in ("inputs", "hypotheses", "steps"):
+            object.__setattr__(self, field_name, tuple(getattr(self, field_name)))
         if not all(
             (
                 self.id,
@@ -177,6 +195,24 @@ class CalculationTrace:
             )
         ):
             raise ValueError("Trace de calcul incomplète")
+        if self.numeric_policy != NUMERIC_POLICY or (
+            self.exact_value is not None and not isinstance(self.exact_value, Fraction)
+        ):
+            raise ValueError("Politique ou valeur exacte de la trace invalide")
+        if self.id != _digest(
+            "trace",
+            self.method,
+            self.version,
+            self.formula,
+            self.inputs,
+            self.hypotheses,
+            self.steps,
+            self.numeric_policy,
+            self.output_unit,
+            self.exact_value,
+            self.reason,
+        ):
+            raise ValueError("Identité de trace incohérente")
 
     @property
     def provenance(self) -> tuple[Origin, ...]:
@@ -227,6 +263,52 @@ class MetricResult:
             raise ValueError("Résultat numérique sans valeur ou avec motif d'absence")
         if self.unit != self.trace.output_unit or self.reason != self.trace.reason:
             raise ValueError("Résultat et trace incohérents")
+        if self.trace.exact_value is not None:
+            exact = self.trace.exact_value
+            display = _display(exact)
+            if (
+                type(self.value) is not type(display)
+                or (isinstance(self.value, Decimal) and not self.value.is_finite())
+                or self.value != display
+            ):
+                raise ValueError("Valeur publiée incohérente avec le rationnel exact")
+            if exact < 0 and not (
+                self.category == Category.SEARCH and self.quantity == "cost_savings"
+            ):
+                raise ValueError("Valeur négative hors domaine de la grandeur")
+            if (
+                self.unit in INTEGER_UNITS
+                and exact.denominator != 1
+                and not (
+                    self.category == Category.STORAGE
+                    and self.unit == "B"
+                    and self.quantity.endswith("_mean")
+                )
+            ):
+                raise ValueError("Grandeur entière hors domaine")
+            if self.status != Status.ESTIMATED and any(
+                item.used
+                and item.dependency is not None
+                and item.dependency.status == Status.ESTIMATED
+                for item in self.trace.inputs
+            ):
+                raise ValueError("Une estimation amont doit conserver son statut")
+            if self.status == Status.MEASURED and not self.cost_sources:
+                raise ValueError("Une mesure exige une preuve quantitative")
+        if self.id != _digest(
+            "metric",
+            self.category,
+            self.quantity,
+            self.definition,
+            self.unit,
+            self.status,
+            self.scope,
+            self.coverage,
+            self.trace.id,
+            self.limits,
+            self.reason,
+        ):
+            raise ValueError("Identité de résultat incohérente")
 
     @property
     def references(self) -> tuple[Reference, ...]:
@@ -249,7 +331,34 @@ class MetricResult:
     def run_ids(self) -> tuple[str, ...]:
         return tuple(
             dict.fromkeys(
-                ref.run_id for ref in self.references if ref.run_id is not None
+                run_id
+                for item in self.trace.inputs
+                for run_id in (
+                    item.dependency.run_ids
+                    if item.dependency is not None
+                    else (item.reference.run_id,)
+                    if item.reference and item.reference.run_id
+                    else ()
+                )
+            )
+        )
+
+    @property
+    def cost_sources(self) -> frozenset[Reference]:
+        """Feuilles quantitatives contributrices, sans métadonnées descriptives."""
+        return frozenset(
+            source
+            for item in self.trace.inputs
+            if item.used
+            for source in (
+                item.dependency.cost_sources
+                if item.dependency is not None
+                else (item.reference,)
+                if item.reference
+                and item.origins
+                and item.value is not None
+                and not isinstance(item.value, str)
+                else ()
             )
         )
 
@@ -325,6 +434,10 @@ def _display(value: Fraction) -> int | Decimal:
         return Decimal(value.numerator) / Decimal(value.denominator)
 
 
+def _digest(prefix: str, *fields: object) -> str:
+    return f"{prefix}-" + sha256(repr(fields).encode("utf-8")).hexdigest()
+
+
 def result(
     category: Category,
     quantity: str,
@@ -347,30 +460,9 @@ def result(
     if reason is not None and status != Status.NOT_APPLICABLE:
         status = Status.UNAVAILABLE
     inputs = tuple(inputs) or (TraceInput("disponibilité", "1", None),)
-    key = repr(
-        (
-            category,
-            quantity,
-            definition,
-            unit,
-            scope,
-            method,
-            formula,
-            exact,
-            inputs,
-            coverage,
-            status,
-            reason,
-            hypotheses,
-            steps,
-            limits,
-        )
-    )
-    digest = sha256(key.encode("utf-8")).hexdigest()
-    trace = CalculationTrace(
-        f"trace-{digest}",
+    trace_fields = (
         method,
-        "1",
+        "2",
         formula,
         inputs,
         tuple(hypotheses),
@@ -380,11 +472,24 @@ def result(
         exact,
         reason,
     )
+    trace = CalculationTrace(_digest("trace", *trace_fields), *trace_fields)
     metric_limits = tuple(limits) + ("Incertitude métrologique non évaluée en D05.",)
     if not trace.provenance:
         metric_limits += ("Aucune observation de provenance établie.",)
     return MetricResult(
-        f"metric-{digest}",
+        _digest(
+            "metric",
+            category,
+            quantity,
+            definition,
+            unit,
+            status,
+            scope,
+            coverage,
+            trace.id,
+            metric_limits,
+            reason,
+        ),
         category,
         quantity,
         definition,
@@ -464,20 +569,25 @@ def recorded_metric(
     )
 
 
-def upstream(metric: MetricResult, role: str) -> TraceInput:
+def _metric_reference(metric: MetricResult) -> Reference:
     phases = {ref.phase_id for ref in metric.references if ref.phase_id is not None}
     run_id = metric.run_ids[0] if len(metric.run_ids) == 1 else None
+    return Reference(
+        "metric",
+        metric.id,
+        run_id,
+        next(iter(phases)) if run_id and len(phases) == 1 else None,
+    )
+
+
+def upstream(metric: MetricResult, role: str) -> TraceInput:
     return TraceInput(
         role,
         metric.unit,
         metric.trace.exact_value,
         metric.trace.provenance,
-        Reference(
-            "metric",
-            metric.id,
-            run_id,
-            next(iter(phases)) if run_id and len(phases) == 1 else None,
-        ),
+        _metric_reference(metric),
+        dependency=metric,
     )
 
 
