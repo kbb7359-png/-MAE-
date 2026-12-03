@@ -17,7 +17,7 @@ L'utilisateur définit une expérience ; MAE acquiert les données, calcule et v
 
 ## État et utilisation
 
-Projet en consolidation documentaire. Aucun logiciel utilisable ni commande d'installation validée à ce stade. Sept protocoles conçus, aucune validation physique établie. Python 3.13 et CLI envisagés ; Windows, Linux et macOS sous réserve de capacités et essais réels. Aucun matériel supplémentaire payant imposé. L'énergie globale demeure un risque critique.
+Référentiel documentaire consolidé ; préparation des missions Codex. Aucun logiciel utilisable ni commande d'installation validée à ce stade. Sept protocoles conçus, aucune validation physique établie. Python 3.13 et CLI envisagés ; Windows, Linux et macOS sous réserve de capacités et essais réels. Aucun matériel supplémentaire payant imposé. L'énergie globale demeure un risque critique.
 
 ## Références
 
@@ -28,4 +28,4 @@ Projet en consolidation documentaire. Aucun logiciel utilisable ni commande d'in
 - [Protocoles](docs/PROTOCOLES.md), [validation](docs/VALIDATION.md).
 - [Historique](CHANGELOG.md), [licence](LICENSE).
 
-Licence retenue : Apache 2.0 ; audit des composants avant distribution. Les seize documents de référence sont intégrés sur la branche dédiée (PR #2), en attente de revue et de fusion autorisée. Ceci n'est pas une annonce de disponibilité.
+Licence retenue : Apache 2.0 ; audit des composants avant distribution. Les seize documents de référence sont intégrés dans main (PR #2 fusionnée, commit `2db2a15`). Le [plan des missions Codex](docs/MISSIONS_CODEX.md) précise les jalons et autorisations. Ceci n'est pas une annonce de disponibilité.
