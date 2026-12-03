@@ -200,7 +200,7 @@ INT-12 : aucune simulation présentée comme une mesure réelle.
 
 ## Compléments proposés à formaliser
 
-Cycle de vie explicite, nettoyage idempotent, identité processus PID et instant de création, horodatage encadré, pertes signalées, brut immuable et calculs déterministes. Les signatures, types, cardinalités, transitions et règles de concurrence restent à spécifier. Voir [INSTRUMENTS.md](INSTRUMENTS.md), [METROLOGIE.md](METROLOGIE.md) et [EXPORT.md](EXPORT.md).
+Cycle de vie explicite, nettoyage idempotent, identité processus PID et instant de création, horodatage encadré, pertes signalées, brut immuable et calculs déterministes. Les signatures, types, cardinalités, transitions et règles de concurrence sont proposés dans [CONTRATS.md](CONTRATS.md), soumis à revue. Voir [INSTRUMENTS.md](INSTRUMENTS.md), [METROLOGIE.md](METROLOGIE.md) et [EXPORT.md](EXPORT.md).
 
 ## Limite historique
 Les formulations originales ARC-01 à ARC-10 ne sont pas intégralement récupérables ; aucune correspondance exacte avec INT-01 à INT-12 n’est affirmée.
