@@ -1,0 +1,51 @@
+name: Socle Python
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Python ${{ matrix.python }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, python: '3.13.18', arch: x64}
+          - {os: ubuntu-24.04, python: '3.14.10', arch: x64}
+          - {os: windows-2025, python: '3.14.10', arch: x64}
+          - {os: macos-15, python: '3.14.10', arch: arm64}
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.arch }}
+      - name: Version Python
+        run: python -VV
+      - name: Installer les outils vérifiés et le socle
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+          python -m pip install --no-index --no-build-isolation --no-deps .
+          python -m pip check
+          python -m pip list
+      - name: Vérifier l'import installé
+        run: python -c "import mae; print(mae.__version__, mae.__file__)"
+      - name: Exécuter pytest
+        run: python -m pytest -q
+      - name: Vérifier Ruff
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
