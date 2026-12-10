@@ -9,7 +9,7 @@ from itertools import zip_longest
 from typing import TYPE_CHECKING
 
 from mae.experiment import RunRole, schedule_attempts
-from mae.instruments.contracts import Scope, ScopeKind
+from mae.instruments.contracts import Origin, Scope, ScopeKind
 from mae.metrics.f03_transformation import elapsed, equivalent_comparison
 from mae.metrics.model import (
     Category,
@@ -263,7 +263,24 @@ def _eligibility(
         return "coût_négatif"
     if not isinstance(evidence, ComparisonEvidence):
         return "comparabilité_ou_stabilité_non_établie"
-    return _validate_study(search, initial, optimized, evidence)
+    reason = _validate_study(search, initial, optimized, evidence)
+    if reason is not None:
+        return reason
+    # L'admissibilité de l'étude et son évaluation référencée ne démontrent
+    # pas la stabilité métrologique. D05 ne résout ici que le modèle à coûts
+    # constants sur un jeu synthétique, sans fixer de tolérance de dispersion.
+    if initial.trace.provenance != (Origin.SYNTHETIC,):
+        return "stabilité_métrologique_non_établie"
+    if any(
+        cost.trace.exact_value != selected.trace.exact_value
+        for selected, repetitions in (
+            (initial, evidence.stability.reference_costs),
+            (optimized, evidence.stability.optimized_costs),
+        )
+        for cost in repetitions
+    ):
+        return "coûts_synthétiques_non_constants"
+    return None
 
 
 def _cost_signature(metric: MetricResult) -> tuple:
@@ -635,6 +652,13 @@ def compensation(
             )
     reason = _eligibility(search, initial, optimized, evidence)
     saving = None if reason else initial.trace.exact_value - optimized.trace.exact_value
+    hypotheses = (
+        (
+            "Scénario synthétique conditionnel à coûts constants. Chaque répétition d'un même groupe fournit exactement le coût utilisé.",
+        )
+        if reason is None
+        else ()
+    )
     difference = result(
         CATEGORY,
         "cost_savings",
@@ -647,6 +671,7 @@ def compensation(
         reason=reason,
         inputs=inputs,
         status=derived_status(initial, optimized),
+        hypotheses=hypotheses,
     )
     compensation_runs, strict_runs = None, None
     if saving is not None:
@@ -669,11 +694,9 @@ def compensation(
             reason=reason,
             inputs=(upstream(search, "recherche"), upstream(difference, "économie")),
             status=derived_status(search, initial, optimized),
-            hypotheses=(
-                "Coûts additifs, stables et comparables selon les références fournies.",
-            ),
+            hypotheses=hypotheses,
             limits=(
-                "Seuil mathématique. La décision métrologique et l'incertitude relèvent de D06.",
+                "Seuil mathématique conditionnel. La stabilité métrologique, l'incertitude et la validation scientifique relèvent de D06.",
             ),
         )
         for quantity, definition, formula, value in (

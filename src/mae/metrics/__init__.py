@@ -12,12 +12,18 @@ from mae.metrics.model import (
     TraceInput,
     Window,
 )
-from mae.metrics.series import CounterContinuity, Series, series_from_run
+from mae.metrics.series import (
+    CounterContinuity,
+    CounterResetGeneration,
+    Series,
+    series_from_run,
+)
 
 __all__ = [
     "CalculationTrace",
     "Category",
     "CounterContinuity",
+    "CounterResetGeneration",
     "Coverage",
     "CoverageKind",
     "MetricResult",

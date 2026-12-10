@@ -24,6 +24,7 @@ from mae.instruments.contracts import (
 from mae.metrics import (
     Category,
     CounterContinuity,
+    CounterResetGeneration,
     Coverage,
     CoverageKind,
     RecordedValue,
@@ -412,6 +413,50 @@ def test_f06_power_integration_normalization_and_partial_data():
     assert energy.average_power(energy.integrate_power(zero, max_gap_ns=S)).value == 0
 
 
+def cyclic_proof(source, *, wrap_sequence=1, rate=99, maximum=99):
+    first, last = source.readings[0], source.readings[-1]
+    proof_ref = Reference(
+        "counter_continuity", "proof", source.run_id, capability_id=source.capability.id
+    )
+    specification = Reference(
+        "counter_specification",
+        "native-specification",
+        capability_id=source.capability.id,
+    )
+    monitor = series(
+        [7, 7],
+        times=[first.t0_ns - 1, last.t1_ns + 1],
+        unit="1",
+        quantity="counter_reset_generation",
+        kind=DatumKind.COUNTER,
+        scope=source.capability.scope,
+        run=source.run_id,
+        domain=first.clock_domain_id,
+        segment="reset-monitor",
+    )
+    witness = CounterResetGeneration(
+        Reference(
+            "synthetic_reset_generation",
+            "non-wrapping test generation",
+            source.run_id,
+            capability_id=source.capability.id,
+        ),
+        monitor,
+    )
+    return CounterContinuity(
+        proof_ref,
+        1000,
+        maximum,
+        Window(first.clock_domain_id, first.t0_ns, last.t1_ns),
+        first.segment_id,
+        (first.sequence, last.sequence),
+        wrap_sequence,
+        rate,
+        specification,
+        witness,
+    )
+
+
 def test_f06_wrap_requires_single_bounded_increment_and_compatible_clock():
     source = series(
         [950, 30],
@@ -421,25 +466,8 @@ def test_f06_wrap_requires_single_bounded_increment_and_compatible_clock():
         scope=COMPONENT,
         native_range=(0, 999),
     )
-    proof_ref = Reference(
-        "counter_continuity", "proof", "run", capability_id=source.capability.id
-    )
-    specification = Reference(
-        "counter_specification",
-        "native-specification",
-        capability_id=source.capability.id,
-    )
-    proof = CounterContinuity(
-        proof_ref,
-        1000,
-        99,
-        Window("clock", 0, S),
-        "segment",
-        (0, 1),
-        1,
-        99,
-        specification,
-    )
+    proof = cyclic_proof(source)
+    proof_ref = proof.evidence
     corrected = energy.energy_counter(source, continuity=proof)
     assert corrected.value == Decimal(
         "0.00008"
@@ -504,6 +532,118 @@ def test_f06_wrap_requires_single_bounded_increment_and_compatible_clock():
         scope=COMPONENT,
     )
     assert energy.energy_counter(many, continuity=proof).value is None
+
+
+@pytest.mark.parametrize(
+    "quantity,unit,expected",
+    [
+        ("energy", "µJ", Decimal("0.00008")),
+        ("rx_bytes", "B", 80),
+    ],
+)
+def test_cyclic_counter_requires_state_evidence_in_addition_to_temporal_continuity(
+    quantity, unit, expected
+):
+    source = series(
+        [950, 30],
+        unit=unit,
+        quantity=quantity,
+        kind=DatumKind.COUNTER,
+        scope=COMPONENT,
+        native_range=(0, 999),
+    )
+    proof = cyclic_proof(source)
+
+    def measure(observations, continuity):
+        if quantity == "energy":
+            return energy.energy_counter(observations, continuity=continuity)
+        return transfer.transfer_counter(observations, BOUNDARY, continuity=continuity)[
+            0
+        ]
+
+    # Les mêmes valeurs se produisent par un tour unique ou par un reset
+    # suivi de 30 unités. La borne reste compatible avec ces deux scénarios.
+    assert (950 + 80) % 1000 == 0 + 30
+    ambiguous = measure(source, replace(proof, reset_generation=None))
+    assert ambiguous.value is None and "réinitialisation non exclue" in ambiguous.reason
+    assert {
+        item.value for item in ambiguous.trace.inputs if item.role == "lecture_exclue"
+    } == {950, 30}
+    corrected = measure(source, proof)
+    assert corrected.value == expected and corrected.provenance == "synthetic"
+    assert proof.reset_generation.model in corrected.references
+
+    witness = proof.reset_generation
+    monitor = witness.observations
+    reset = replace(
+        monitor, readings=(monitor.readings[0], replace(monitor.readings[1], value=8))
+    )
+    rejected = measure(
+        source, replace(proof, reset_generation=replace(witness, observations=reset))
+    )
+    assert (
+        rejected.value is None and "Génération du compteur modifiée" in rejected.reason
+    )
+    assert any(
+        item.value == 8
+        and item.role == "génération_lecture_exclue"
+        and not item.used
+        and item.reference.capability_id == monitor.capability.id
+        for item in rejected.trace.inputs
+    )
+
+    reported = replace(
+        source, incidents=(Incident("sample", "reset", (source.capability.id,)),)
+    )
+    assert measure(reported, proof).value is None
+    foreign = replace(witness, model=replace(witness.model, capability_id="foreign"))
+    assert measure(source, replace(proof, reset_generation=foreign)).value is None
+    short = replace(
+        monitor,
+        readings=(monitor.readings[0], replace(monitor.readings[-1], t0_ns=S, t1_ns=S)),
+    )
+    assert (
+        measure(
+            source,
+            replace(proof, reset_generation=replace(witness, observations=short)),
+        ).value
+        is None
+    )
+    assert (
+        measure(source, replace(proof, maximum_rate=79, maximum_increment=79)).value
+        is None
+    )
+    assert (
+        measure(source, replace(proof, maximum_rate=1080, maximum_increment=1080)).value
+        is None
+    )
+    multiple = series(
+        [950, 30, 940, 30],
+        unit=unit,
+        quantity=quantity,
+        kind=DatumKind.COUNTER,
+        scope=COMPONENT,
+        native_range=(0, 999),
+    )
+    assert measure(multiple, cyclic_proof(multiple, rate=33)).value is None
+
+
+def test_real_cyclic_counter_cannot_reuse_a_synthetic_reset_witness():
+    source = series(
+        [950, 30],
+        unit="µJ",
+        quantity="energy",
+        kind=DatumKind.COUNTER,
+        scope=COMPONENT,
+        native_range=(0, 999),
+        origin=Origin.REAL,
+    )
+    rejected = energy.energy_counter(source, continuity=cyclic_proof(source))
+    assert rejected.value is None and "réinitialisation non exclue" in rejected.reason
+    assert any(
+        item.origins == (Origin.REAL,) and not item.used
+        for item in rejected.trace.inputs
+    )
 
 
 def test_f06_real_global_is_unavailable_and_estimates_stay_estimated():
@@ -698,7 +838,7 @@ def copy_campaign(suite, environment, monkeypatch):
     return study
 
 
-def compensation_case(study, research, initial, optimized):
+def compensation_case(study, research, initial, optimized, *, repeats=None):
     # Scénario numérique synthétique. Tous les marqueurs sont posés dans la
     # même horloge contrôlée pour vérifier les relations d'indépendance.
     attempts = tuple(
@@ -718,18 +858,17 @@ def compensation_case(study, research, initial, optimized):
     ref = study.reference_runs[0]
     retest = study.retest_runs[0]
     end = research * S
-    reference = tuple(
-        _timed(ref, f"reference-{i}", end + i * initial * S, initial * S)
-        for i in range(2)
+    initial_repeat, optimized_repeat = (
+        repeats if repeats is not None else (initial, optimized)
     )
-    retested = tuple(
-        _timed(
-            retest,
-            f"retest-{i}",
-            end + (2 * initial + i * optimized) * S,
-            optimized * S,
-        )
-        for i in range(2)
+    reference = (
+        _timed(ref, "reference-0", end, initial * S),
+        _timed(ref, "reference-1", end + initial * S, initial_repeat * S),
+    )
+    retest_start = end + (initial + initial_repeat) * S
+    retested = (
+        _timed(retest, "retest-0", retest_start, optimized * S),
+        _timed(retest, "retest-1", retest_start + optimized * S, optimized_repeat * S),
     )
 
     def pilots(runs):
@@ -815,6 +954,76 @@ def test_f05_exact_integer_thresholds_and_boundary_cases(
     assert {run.record.id for run in proof.study.search_runs} <= set(
         outcome.strict_gain_runs.run_ids
     )
+    assert any(
+        "conditionnel" in item for item in outcome.strict_gain_runs.trace.hypotheses
+    )
+    assert outcome.strict_gain_runs.provenance == "synthetic"
+
+
+def test_f05_dispersed_repetitions_do_not_allow_arbitrary_pair_selection(copy_campaign):
+    bundle, proof = compensation_case(copy_campaign, 100, 20, 10, repeats=(200, 150))
+    same_structure = search._validate_study(*bundle, proof)
+    assert same_structure is None
+    refs = proof.stability.reference_costs
+    opt = proof.stability.optimized_costs
+    expected_repetitions = {cost.id for cost in (*refs, *opt)}
+    for pair in ((refs[0], opt[0]), (refs[1], opt[1])):
+        calculation = search.compensation(bundle[0], *pair, proof)
+        assert calculation.savings.value is None
+        assert calculation.compensation_runs.value is None
+        assert calculation.strict_gain_runs.reason == "coûts_synthétiques_non_constants"
+        assert not calculation.strict_gain_runs.trace.hypotheses
+        assert expected_repetitions <= {
+            ref.id for ref in calculation.savings.references
+        }
+
+
+def test_f05_structure_alone_does_not_certify_real_cost_stability(
+    copy_campaign, monkeypatch
+):
+    _, proof = compensation_case(copy_campaign, 100, 20, 10)
+
+    def admit_structure(*args):
+        # Isoler le garde-fou métrologique après les vérifications structurelles.
+        assert args[-1] is proof
+        return None
+
+    monkeypatch.setattr(search, "_validate_study", admit_structure)
+    coverage = Coverage(CoverageKind.COMPLETE, (Window("clock", 0, S),))
+    costs = tuple(
+        recorded_metric(
+            Category.SEARCH,
+            "elapsed_time",
+            "Coût observé de référence",
+            "s",
+            observed(value, "s", key, origin=Origin.REAL, coverage=coverage),
+            PROCESS,
+        )
+        for key, value in (("campaign", 100), ("reference", 20), ("optimized", 10))
+    )
+    calculation = search.compensation(*costs, proof)
+    assert calculation.strict_gain_runs.value is None
+    assert calculation.strict_gain_runs.reason == "stabilité_métrologique_non_établie"
+
+
+def test_f05_constant_synthetic_costs_give_same_threshold_when_repetition_changes(
+    copy_campaign,
+):
+    bundle, proof = compensation_case(copy_campaign, 100, 20, 10)
+    for initial, optimized in zip(
+        proof.stability.reference_costs, proof.stability.optimized_costs, strict=True
+    ):
+        outcome = search.compensation(bundle[0], initial, optimized, proof)
+        assert (outcome.compensation_runs.value, outcome.strict_gain_runs.value) == (
+            10,
+            11,
+        )
+        inputs = {
+            item.role: item.reference.id
+            for item in outcome.savings.trace.inputs
+            if item.role in ("initial", "optimisé")
+        }
+        assert inputs == {"initial": initial.id, "optimisé": optimized.id}
 
 
 @pytest.mark.parametrize("initial, optimized", [(10, 10), (10, 12)])

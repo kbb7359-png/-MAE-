@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
-from mae.instruments.contracts import DatumKind, Incident, InstrumentCapability, Reading
+from mae.instruments.contracts import (
+    DatumKind,
+    Incident,
+    InstrumentCapability,
+    Origin,
+    Reading,
+)
 from mae.metrics.model import (
     Coverage,
     CoverageKind,
@@ -291,6 +297,14 @@ def integrate(
 
 
 @dataclass(frozen=True, slots=True)
+class CounterResetGeneration:
+    """Témoin synthétique distinct, incrémenté à chaque réinitialisation du compteur cible."""
+
+    model: Reference
+    observations: Series
+
+
+@dataclass(frozen=True, slots=True)
 class CounterContinuity:
     """Preuve de continuité et d'une borne stricte sur l'incrément total."""
 
@@ -303,6 +317,60 @@ class CounterContinuity:
     wrap_sequence: int | None = None
     maximum_rate: Number | None = None
     specification: Reference | None = None
+    reset_generation: CounterResetGeneration | None = None
+
+
+def _exclude_counter_reset(
+    series: Series, window: Window, witness: CounterResetGeneration | None
+) -> None:
+    cap = series.capability
+    if witness is None or cap.instrument.origin != Origin.SYNTHETIC:
+        raise ValueError(
+            "Continuité de l'état du compteur non démontrée : réinitialisation non exclue"
+        )
+    model, source = witness.model, witness.observations
+    monitor = source.capability
+    if (
+        model.kind != "synthetic_reset_generation"
+        or model.run_id != series.run_id
+        or model.capability_id != cap.id
+        or model.phase_id is not None
+        or source.run_id != series.run_id
+        or monitor.id == cap.id
+        or monitor.instrument != cap.instrument
+        or monitor.scope != cap.scope
+        or monitor.quantity != "counter_reset_generation"
+        or monitor.native_unit != "1"
+        or monitor.native_range is not None
+        or source.incidents
+        or source.excluded_readings
+    ):
+        raise ValueError("Témoin de génération incompatible avec le compteur")
+    values = normal_values(source, DatumKind.COUNTER, "1")
+    observations = source.readings
+    first, last = observations[0], observations[-1]
+    if (
+        len(observations) < 2
+        or first.t1_ns >= window.start_ns
+        or last.t0_ns <= window.end_ns
+        or any(
+            reading.clock_domain_id != window.clock_domain_id
+            or reading.segment_id != first.segment_id
+            or type(reading.value) is not int
+            for reading in observations
+        )
+        or any(
+            right.sequence != left.sequence + 1 or right.t0_ns < left.t1_ns
+            for left, right in zip(observations, observations[1:])
+        )
+    ):
+        raise ValueError(
+            "Témoin de génération sans bornes continues autour de l'intervalle"
+        )
+    if any(value != values[0] for value in values):
+        raise ValueError(
+            "Génération du compteur modifiée : réinitialisation possible ou observée"
+        )
 
 
 def _counter_bound(
@@ -351,6 +419,7 @@ def _counter_bound(
         )
         if low != 0 or not compatible:
             raise ValueError("Module incohérent avec la plage native")
+    _exclude_counter_reset(series, bracket, proof.reset_generation)
     bound = native_bound * unit_factor(native_unit, unit).value
     return module, bound
 
@@ -399,6 +468,30 @@ def counter_inputs(
     if proof is None:
         return inputs
     native_unit = series.capability.native_unit
+    witness = proof.reset_generation
+    if witness is not None:
+        inputs += (
+            TraceInput(
+                "modèle_du_témoin_de_génération",
+                "1",
+                witness.model.id,
+                reference=witness.model,
+                used=used,
+            ),
+            *tuple(
+                TraceInput(
+                    f"génération_{item.role}",
+                    item.unit,
+                    item.value,
+                    item.origins,
+                    item.reference,
+                    used=False,
+                )
+                for item in witness.observations.inputs(
+                    "1", None if used else frozenset()
+                )
+            ),
+        )
     return inputs + (
         TraceInput("module", native_unit, proof.module, reference=proof.specification),
         TraceInput(
